@@ -1,6 +1,6 @@
 # Nisaba
 
-수학·공학 해설 글과 기능 개발기를 쓰는 Claude Code 플러그인이다. 글을 쓰기 전에 독자와 근거를 정하고, 쓴 뒤에 숫자를 다시 계산하고, 쓴 사람과 다른 맥락의 독자에게 읽힌다.
+수학·공학 해설 글, 기능 개발기, 절차 메뉴얼을 쓰는 Claude Code 플러그인이다. 글을 쓰기 전에 독자와 근거를 정하고, 쓴 뒤에 숫자를 다시 계산하고, 쓴 사람과 다른 맥락의 독자에게 읽힌다.
 
 > **이름:** 니사바(Nisaba)는 수메르 신화에서 글쓰기와 셈을 맡은 여신이다. 서기들은 점토판 끝에 "니사바를 찬양하라"를 적었다. 이 플러그인도 글과 숫자를 함께 다룬다.
 
@@ -20,16 +20,18 @@ Nisaba는 이 네 가지를 절차와 스크립트로 막는다.
 | 종류 | 이름 | 하는 일 |
 | --- | --- | --- |
 | 스킬 | `nisaba:write-explainer` | 8단계 흐름: 스펙 → 초안 → 결정적 검사 → 독자 검토 → 전문가 검토 → 재검증 → 최종 상태 → 게시 |
+| 스킬 | `nisaba:write-manual` | 절차 메뉴얼 흐름: 작업 지시 → 구성 → 쓰기 → 원본 대조 → 점검 → 결과 보고 → 게시. 근거 없는 값·화면 글자·안전 문구를 지어내지 않는다 |
 | 스킬 | `nisaba:cold-read` | 독자 검토만 따로 돌린다. 독자 요약서에서 기대 답을 빼고 cold-reader 에이전트에게 넘긴다 |
 | 스킬 | `nisaba:rubric-review` | 전문가 검토만 따로 돌린다. 숫자 검사를 먼저 돌리고 rubric-reviewer 에이전트에게 넘긴다 |
-| 에이전트 | `nisaba:cold-reader` | 독자 요약서에 적힌 독자가 되어 글을 처음부터 읽는다. 막힌 곳과 판단 질문의 답을 보고한다 |
+| 에이전트 | `nisaba:cold-reader` | 독자 요약서에 적힌 독자가 되어 글을 처음부터 읽는다. CLAUDE.md를 받지 않고, 받은 파일만 연다. 막힌 곳, 절마다 남은 기억, 재진술, 판단 질문의 답을 보고한다 |
 | 에이전트 | `nisaba:rubric-reviewer` | 루브릭(L1–L7, P)과 주장 근거 표로 정확성과 근거를 판정한다 |
 | 스크립트 | `check_numbers.py` | 본문의 숫자를 식이나 명령으로 다시 계산해 대조한다. 등록하지 않은 숫자도 찾는다 |
 | 스크립트 | `check_terms.py` | 시리즈 용어 사전과 대조해 피할 말을 찾는다 |
 | 스크립트 | `check_style.py` | 긴 문장, 쉼표로 이은 절, 코드 표기가 빠진 식별자, 그림 없는 절, 분량 초과를 후보로 뽑는다 |
 | 스크립트 | `list_questions.py` | 글이 스스로 던진 질문을 뽑는다. 답했는지 질문 장부로 확인한다 |
 | 스크립트 | `review_state.py` | 검토 결과를 파일 해시와 묶어 기록한다. 기록 뒤 파일이 바뀌면 '낡음'으로 보인다 |
-| 참고 문서 | `references/*.md` 7개 | 스펙 틀, 근거 상태, 구성, 비유·질문 장부, 한국어 문장, 루브릭, 숫자 목록 형식 |
+| 참고 문서 | `write-explainer/references/*.md` 7개 | 스펙 틀, 근거 상태, 구성, 비유·질문 장부, 한국어 문장, 루브릭, 숫자 목록 형식 |
+| 참고 문서 | `write-manual/references/*.md` 11개 | 메뉴얼 작성 규칙(규칙 ID 약 200개): 구조·뼈대, 단계·표기·값, 강조 상자·안전, 이미지, 개정, 점검표, AI 작업 양식, 기록 양식, 나쁜 예 → 좋은 예 |
 
 에이전트는 글을 읽기만 한다. 글을 고치는 일은 작성자가 한다.
 
@@ -88,6 +90,7 @@ python $S/check_numbers.py --doc page.md --numbers numbers.json
 python $S/check_terms.py --doc page.md --terms terms.json
 python $S/check_style.py --doc page.md --max-len 60
 python $S/list_questions.py --doc page.md
+python $S/check_quotes.py --report reviews/cold-reader-1.md --docs page.md
 python $S/review_state.py status --state reviews/state.json --require check_numbers cold-reader
 ```
 
@@ -103,7 +106,7 @@ python $S/review_state.py status --state reviews/state.json --require check_numb
 
 ## 검증
 
-- 단위 테스트: `python -m unittest discover -s tests` (66개)
+- 단위 테스트: `python -m unittest discover -s tests` (74개)
 - 에이전트 시험: [`evals/README.md`](evals/README.md). 공개 보류 시험 4개는 블로그 실제 사례다. 회사 문서로 만든 기본 시험은 저장소에 넣지 않았다.
 
 ## 한계
