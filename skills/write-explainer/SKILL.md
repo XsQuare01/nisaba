@@ -61,8 +61,9 @@ python <스킬>/scripts/review_state.py record --state reviews/state.json --chec
 
 ### 4. 독자 검토 (cold-reader)
 - 넘길 것: 독자 요약서(판단 질문 포함, 기대 답 제외), `page.md`, 그림 파일. 스펙의 나머지, 작성 메모, 고치기 전후 표시는 넘기지 않는다.
+- 보고를 파일로 저장하고 `scripts/check_quotes.py --report <보고> --docs page.md`로 인용이 원문에 있는지 대조한다. 판정 기준과 보고 방법은 `/nisaba:cold-read` 4~5단계를 따른다.
 - 결과가 오면 **고치기 전에** `record --check cold-reader --outcome 미해결|통과 --files page.md figs`로 남긴다. 고친 뒤에 남기면 검토한 판과 묶이지 않는다.
-- 막힘을 고친다. 판단 질문의 답이 기대 답과 다르면 '오해'(범주 R)로 기록하고 그 답을 낳은 본문을 고친다.
+- 막힘을 고친다. 판단 질문의 답이 기대 답과 다르거나 `모름`이면 '오해'(범주 R)로 기록하고 그 답을 낳은 본문을 고친다. 막힘마다 `반영` 또는 `반박(이유)`을 검토 기록 「후속 처리」에 적는다.
 
 ### 5. 전문가 검토 (rubric-reviewer)
 - 넘길 것: `references/review-rubric.md`, `references/claims-evidence.md`, spec, page, 그림, check_numbers 출력, 근거 자료 경로.
@@ -73,7 +74,7 @@ python <스킬>/scripts/review_state.py record --state reviews/state.json --chec
 ### 6. 재검증
 고친 종류에 따라 다시 확인한다.
 - 본문·숫자·그림을 하나라도 바꿨다 → 3단계 검사를 다시 돌리고 기록한다.
-- 정의나 설명 순서를 바꿨다 → 그 구간을 cold-reader가 다시 읽는다. cold-reader는 한 편에 최대 2회다.
+- 정의나 설명 순서를 바꿨다 → 그 구간을 새 cold-reader가 다시 읽는다. 이전 막힘 목록과 고친 곳 표시는 넘기지 않는다. cold-reader는 한 편에 최대 2회다.
 - 주장·수식·코드를 바꿨다 → rubric-reviewer가 그 항목만 다시 본다.
 
 ### 7. 최종 상태
