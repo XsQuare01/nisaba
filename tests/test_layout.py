@@ -148,7 +148,7 @@ class ManualSkillsLayoutTest(unittest.TestCase):
                 self.assertIn(rid, defined, (os.path.basename(path), rid))
 
     def test_no_notion_only_notation_in_common_rules(self):
-        # 공통 규칙(Word판)은 시디즈 방식: 라벨 붙은 콜아웃 예문과 캡션 규칙이 없어야 한다.
+        # 공통 규칙(Word판)에는 라벨 붙은 콜아웃 예문과 캡션 규칙이 없어야 한다.
         for name in ("callouts-safety.md", "skeletons.md", "examples.md"):
             t = read(os.path.join(DOCS_DIR, "references", name))
             self.assertNotIn("> **주의** ·", t, name)
