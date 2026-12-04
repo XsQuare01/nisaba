@@ -45,7 +45,7 @@ class SkillLayoutTest(unittest.TestCase):
     def test_scripts_referenced_exist(self):
         names = set(re.findall(r"scripts/([a-z_]+\.py)", read(SKILL_MD)))
         self.assertEqual(names, {"check_numbers.py", "check_terms.py", "check_style.py",
-                                 "list_questions.py", "review_state.py"})
+                                 "list_questions.py", "review_state.py", "check_quotes.py"})
         for n in names:
             self.assertTrue(os.path.exists(os.path.join(SKILL_DIR, "scripts", n)), n)
 
@@ -60,11 +60,16 @@ class SkillLayoutTest(unittest.TestCase):
         self.assertNotIn("양방향을 각각 증명하거나", text)
 
     def test_agents_frontmatter(self):
-        for name in ("cold-reader", "rubric-reviewer"):
+        # cold-reader는 받은 경로만 순서대로 읽는다: Grep으로 뒤쪽 정의를 찾거나 Glob으로 spec.md를 찾지 못하게 한다.
+        # CLAUDE.md의 작성 규칙을 아는 독자는 처음 읽는 독자가 아니므로 omitClaudeMd로 막는다.
+        tools = {"cold-reader": "Read", "rubric-reviewer": "Read, Glob, Grep"}
+        for name, expected in tools.items():
             fm = frontmatter(read(os.path.join(ROOT, "agents", f"{name}.md")))
             self.assertEqual(fm.get("name"), name)
             self.assertTrue(fm.get("description"), name)
-            self.assertEqual(fm.get("tools"), "Read, Glob, Grep", name)
+            self.assertEqual(fm.get("tools"), expected, name)
+        cold = frontmatter(read(os.path.join(ROOT, "agents", "cold-reader.md")))
+        self.assertEqual(cold.get("omitClaudeMd"), "true")
 
     def test_each_agent_has_user_invocable_skill(self):
         # 에이전트는 / 목록에 뜨지 않는다. 사용자가 부를 입구 스킬이 에이전트마다 있어야 한다.
