@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>매뉴얼 목업 뼈대</title>
+<!--
+  build_docx.py 가 읽는 목업의 최소 구조다. 본문은 <main> 의 바로 아래 요소만 읽는다.
+    h1 「N. 제목」     장(Word 에서 새 쪽 · 목차 1 수준)
+    p.lead             장 첫머리 한 줄 소개(보통 문단으로 나간다)
+    h2 「N.M 제목」    절(목차 2 수준)
+    h3 · h4            절 안의 굵은 소제목(목차에 안 나옴)
+    ol.steps > li      단계 「1)」. style="counter-reset:s N" 이면 N+1 부터
+    ol.sub > li        단계 안의 하위 항목 「①」
+    ul.dash > li       「- 」 줄
+    p.warn             주의 상자(노랑, 굵은 갈색 글자)
+    p.ref · div.ref    안내 상자(회색). div.ref 는 <b>제목</b> + 본문 + ul
+    div.once           안내 상자(회색): 굵은 첫 줄 + <span>설명</span>
+    figure > img       그림(캡션 figcaption 은 Word 에 넣지 않는다). figure.pair 는 두 장 나란히
+    div.photo          아직 없는 사진 자리(점선 상자)
+    table              표(th 는 회색 칸)
+  Word 에 넣지 않는 것: aside.memo(작성 메모), .mockup-only, .toc, script
+-->
+<style>
+body{margin:0;background:#e7e8ec;color:#1b1d22;font-family:"Malgun Gothic","맑은 고딕","Noto Sans KR",system-ui,sans-serif}
+.paper{max-width:960px;margin:24px auto;background:#fff;padding:56px 64px}
+h1{font-size:28px;border-bottom:2px solid #1b1d22;padding-bottom:12px}
+h2{font-size:20px;margin:40px 0 12px}
+p,li{font-size:16px;line-height:1.75}
+.lead{color:#4a4f59}
+ol.steps{padding-left:0;list-style:none;counter-reset:s}
+ol.steps>li{counter-increment:s;position:relative;padding-left:34px;margin:14px 0 6px}
+ol.steps>li::before{content:counter(s) ")";position:absolute;left:0;font-weight:700}
+ol.sub{list-style:none;counter-reset:sub;padding-left:4px}
+ol.sub>li{counter-increment:sub;position:relative;padding-left:28px}
+ol.sub>li::before{content:counter(sub, circled-decimal);position:absolute;left:0;font-weight:700}
+.warn{background:#fff2cc;color:#80340d;font-weight:700;border:1.5px solid #e6a700;border-radius:6px;padding:8px 12px}
+.ref{background:#f2f2f2;font-weight:700;border:1.5px solid #7f7f7f;border-radius:6px;padding:10px 14px}
+figure{margin:14px 0 20px}
+figure img{display:block;max-width:100%;height:auto;border:1px solid #d9dbe1}
+figcaption{font-size:12.5px;color:#6b7280}
+.memo{border-left:3px dashed #1d4ed8;background:#eef3ff;color:#1e3a8a;font-size:13.5px;padding:10px 14px}
+.memo::before{content:"작성 메모 · 매뉴얼 본문 아님";display:block;font-weight:700;font-size:12px}
+</style>
+</head>
+<body>
+<main class="paper">
+
+<section class="mockup-only">
+  <p>목업 안내: 이 줄은 목업 화면에만 보이고 Word 에는 들어가지 않습니다.</p>
+</section>
+
+<h1>1. 장치 A 켜기</h1>
+<p class="lead">장치 A의 전원을 켜고 첫 화면이 나오는지 확인합니다.</p>
+
+<h2>1.1 전원 켜기</h2>
+<ol class="steps">
+  <li>장치 A 앞면의 '전원' 스위치를 켜십시오.</li>
+  <li>첫 화면이 나오는지 확인하십시오.
+    <ol class="sub">
+      <li>화면 위쪽에 '장치 A' 제목 줄이 보입니다.</li>
+      <li>오른쪽 아래에 '시작' 버튼이 보입니다.</li>
+    </ol>
+  </li>
+</ol>
+<figure class="shot"><img src="sample-screen.png" alt="장치 A 첫 화면: 위쪽 제목 줄과 오른쪽 아래 시작 버튼"><figcaption class="mockup-only">그림 1-1 · 장치 A 첫 화면</figcaption></figure>
+<p class="warn">전원을 켠 뒤 첫 화면이 나올 때까지 전원 스위치를 다시 누르지 마십시오.</p>
+<p class="ref">첫 화면이 나오지 않으면 전원을 끄고 10초 뒤 다시 켜십시오.</p>
+<aside class="memo"><ul>
+  <li>작성 메모 예시: 첫 화면이 나오기까지 걸리는 시간은 아직 재지 않았다 — 장치 A에서 확인한 뒤 본문에 넣는다.</li>
+</ul></aside>
+
+</main>
+</body>
+</html>
