@@ -102,5 +102,58 @@ class SkillLayoutTest(unittest.TestCase):
         self.assertEqual(market["plugins"][0]["name"], plugin["name"])
 
 
+DOCS_DIR = os.path.join(ROOT, "skills", "write-docs-manual")
+NOTION_DIR = os.path.join(ROOT, "skills", "write-notion-manual")
+
+
+def manual_rule_texts():
+    paths = [os.path.join(DOCS_DIR, "SKILL.md"), os.path.join(NOTION_DIR, "SKILL.md")]
+    for d in (os.path.join(DOCS_DIR, "references"), os.path.join(NOTION_DIR, "references")):
+        paths += [os.path.join(d, n) for n in os.listdir(d) if n.endswith(".md")]
+    return {p: read(p) for p in paths}
+
+
+class ManualSkillsLayoutTest(unittest.TestCase):
+    def test_frontmatter_names(self):
+        for d, name in ((DOCS_DIR, "write-docs-manual"), (NOTION_DIR, "write-notion-manual")):
+            text = read(os.path.join(d, "SKILL.md"))
+            self.assertLessEqual(len(text.splitlines()), 150, name)
+            fm = frontmatter(text)
+            self.assertEqual(fm.get("name"), name)
+            self.assertTrue(fm.get("description"), name)
+
+    def test_docs_skill_lists_every_reference(self):
+        # 작업별 읽을 파일 표가 references를 빠짐없이 가리키고, 가리킨 파일은 있어야 한다.
+        text = read(os.path.join(DOCS_DIR, "SKILL.md"))
+        refs = sorted(n for n in os.listdir(os.path.join(DOCS_DIR, "references")) if n.endswith(".md"))
+        for n in refs:
+            self.assertIn(n, text, n)
+        self.assertIn("references/core.md", text)
+        self.assertNotIn("references 전체를 읽", text.replace("references 전체를 읽지 않는다", ""))
+
+    def test_notion_skill_borrows_docs_references(self):
+        text = read(os.path.join(NOTION_DIR, "SKILL.md"))
+        self.assertIn("../write-docs-manual/references/", text)
+        for n in re.findall(r"`<공통>/([\w-]+\.md)`", text):
+            self.assertTrue(os.path.exists(os.path.join(DOCS_DIR, "references", n)), n)
+        self.assertTrue(os.path.exists(os.path.join(NOTION_DIR, "references", "notion.md")))
+
+    def test_cited_rule_ids_are_defined(self):
+        texts = manual_rule_texts()
+        defined = set()
+        for t in texts.values():
+            defined |= set(re.findall(r"^- `([A-Z]+-\d+)`", t, re.M))
+        for path, t in texts.items():
+            for rid in set(re.findall(r"\b((?:MAN|MAIN|CH|TS|STEP|TXT|VAL|LINK|CO|SAFE|IMG|MATCH|PROP|LANG|AI|CNT|WORD|NOTION|NLOC|NSYNC)-\d{2})\b", t)):
+                self.assertIn(rid, defined, (os.path.basename(path), rid))
+
+    def test_no_notion_only_notation_in_common_rules(self):
+        # 공통 규칙(Word판)에는 라벨 붙은 콜아웃 예문과 캡션 규칙이 없어야 한다.
+        for name in ("callouts-safety.md", "skeletons.md", "examples.md"):
+            t = read(os.path.join(DOCS_DIR, "references", name))
+            self.assertNotIn("> **주의** ·", t, name)
+            self.assertNotIn("> **작성 필요** ·", t, name)
+
+
 if __name__ == "__main__":
     unittest.main()

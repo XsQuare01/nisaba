@@ -20,7 +20,8 @@ Nisaba는 이 네 가지를 절차와 스크립트로 막는다.
 | 종류 | 이름 | 하는 일 |
 | --- | --- | --- |
 | 스킬 | `nisaba:write-explainer` | 8단계 흐름: 스펙 → 초안 → 결정적 검사 → 독자 검토 → 전문가 검토 → 재검증 → 최종 상태 → 게시 |
-| 스킬 | `nisaba:write-manual` | 절차 메뉴얼 흐름: 작업 지시 → 구성 → 쓰기 → 원본 대조 → 점검 → 결과 보고 → 게시. 근거 없는 값·화면 글자·안전 문구를 지어내지 않는다 |
+| 스킬 | `nisaba:write-docs-manual` | Word판 절차 메뉴얼: 작업 지시 → HTML 목업 → HTML에서 수정 → Word(바뀐 장만) → PDF 저장 알림 · 노션판 물어보기. 근거 없는 값·화면 글자·안전 문구를 지어내지 않는다. 메뉴얼 공통 규칙을 가진다 |
+| 스킬 | `nisaba:write-notion-manual` | 노션판 절차 메뉴얼: Word판에서 바뀐 장의 페이지만 옮기거나, 노션에서 처음 쓴다. 메인 페이지·목차·링크·콜아웃만 노션 방식으로 바꾸고 나머지는 write-docs-manual 규칙을 빌려 쓴다 |
 | 스킬 | `nisaba:cold-read` | 독자 검토만 따로 돌린다. 독자 요약서에서 기대 답을 빼고 cold-reader 에이전트에게 넘긴다 |
 | 스킬 | `nisaba:rubric-review` | 전문가 검토만 따로 돌린다. 숫자 검사를 먼저 돌리고 rubric-reviewer 에이전트에게 넘긴다 |
 | 에이전트 | `nisaba:cold-reader` | 독자 요약서에 적힌 독자가 되어 글을 처음부터 읽는다. CLAUDE.md를 받지 않고, 받은 파일만 연다. 막힌 곳, 절마다 남은 기억, 재진술, 판단 질문의 답을 보고한다 |
@@ -31,7 +32,12 @@ Nisaba는 이 네 가지를 절차와 스크립트로 막는다.
 | 스크립트 | `list_questions.py` | 글이 스스로 던진 질문을 뽑는다. 답했는지 질문 장부로 확인한다 |
 | 스크립트 | `review_state.py` | 검토 결과를 파일 해시와 묶어 기록한다. 기록 뒤 파일이 바뀌면 '낡음'으로 보인다 |
 | 참고 문서 | `write-explainer/references/*.md` 7개 | 스펙 틀, 근거 상태, 구성, 비유·질문 장부, 한국어 문장, 루브릭, 숫자 목록 형식 |
-| 참고 문서 | `write-manual/references/*.md` 11개 | 메뉴얼 작성 규칙(규칙 ID 약 200개): 구조·뼈대, 단계·표기·값, 강조 상자·안전, 이미지, 개정, 점검표, AI 작업 양식, 기록 양식, 나쁜 예 → 좋은 예 |
+| 스크립트 | `build_docx.py` | 메뉴얼 HTML 목업으로 Word 파일을 만든다(표지, 목차, 노란·회색 상자, `1)` 번호). 작성 메모는 넘기지 않는다 |
+| 스크립트 | `patch_docx_chapters.py` | Word에서 바뀐 장만 바꾼다. 먼저 백업하고, 장 밖 글이 달라지면 멈춘다 |
+| 스크립트 | `update_docx.ps1` | Word 쪽 나눔을 정리한다(제목·단계·그림이 갈라지지 않게). Windows와 Word가 필요하다 |
+| 스크립트 | `compose.cjs` | 화면 사진에 빨간 상자와 노란 바탕 글씨를 그린다. Node와 Playwright가 필요하다 |
+| 참고 문서 | `write-docs-manual/references/*.md` 14개 | 메뉴얼 공통 규칙: 핵심 규칙 한 장, 넣고 뺄 것, 구조·뼈대, 단계·표기·값, 강조 상자·안전, 그림, Word판, 개정, 점검표, AI 작업 양식, 기록 양식, 나쁜 예 → 좋은 예. 작업 종류마다 읽을 파일만 읽는다 |
+| 참고 문서 | `write-notion-manual/references/notion.md` | 노션판 규칙: Word판 → 노션 대응표, 메인 페이지, 레이아웃, 바뀐 장만 옮기기, 대응 기록 양식 |
 
 에이전트는 글을 읽기만 한다. 글을 고치는 일은 작성자가 한다.
 
@@ -44,7 +50,7 @@ claude plugin marketplace add XsQuare01/nisaba
 claude plugin install nisaba@nisaba
 ```
 
-스크립트는 Python 3.10 이상의 표준 라이브러리만 쓴다.
+Python 스크립트는 Python 3.10 이상의 표준 라이브러리만 쓴다. 메뉴얼 스크립트 가운데 `update_docx.ps1`은 Windows와 Word, `compose.cjs`는 Node와 Playwright가 필요하다.
 
 ## 쓰는 법
 
@@ -106,7 +112,7 @@ python $S/review_state.py status --state reviews/state.json --require check_numb
 
 ## 검증
 
-- 단위 테스트: `python -m unittest discover -s tests` (74개)
+- 단위 테스트: `python -m unittest discover -s tests` (96개)
 - 에이전트 시험: [`evals/README.md`](evals/README.md). 공개 보류 시험 4개는 블로그 실제 사례다. 회사 문서로 만든 기본 시험은 저장소에 넣지 않았다.
 
 ## 한계

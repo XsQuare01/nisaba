@@ -1,0 +1,11 @@
+{
+  "defaults": { "fontSize": 22, "boxWidth": 4, "boxColor": "#ff0000", "labelBg": "#fff27a" },
+  "figures": {
+    "sample-screen": {
+      "marks": [
+        { "n": 1, "text": "제목 줄 확인", "box": { "x": 0, "y": 0, "w": 640, "h": 48 }, "pos": "below", "dy": 4 },
+        { "n": 2, "text": "시작 누르기", "box": { "x": 440, "y": 300, "w": 160, "h": 56 }, "pos": "above-right" }
+      ]
+    }
+  }
+}
