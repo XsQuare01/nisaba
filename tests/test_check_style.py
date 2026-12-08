@@ -17,6 +17,10 @@ def kinds(doc, **kw):
     return [k for (k, _, _) in cs.check(doc, **kw)]
 
 
+def sections_without_visual(doc):
+    return [d for (k, _, d) in cs.check(doc) if k == "시각 자료 없는 절"]
+
+
 class StyleTest(unittest.TestCase):
     def test_long_sentence_flagged(self):
         doc = "가" * 70 + "다. 짧다."
@@ -38,6 +42,20 @@ class StyleTest(unittest.TestCase):
         doc = "## 1. 공간\n\n글만 있다.\n\n## 2. 시간\n\n<image source=\"a.png\">\n캡션\n</image>\n"
         res = cs.check(doc)
         self.assertEqual([(k, d) for (k, _, d) in res if k == "시각 자료 없는 절"], [("시각 자료 없는 절", "1. 공간")])
+
+    def test_markdown_image_counts_as_visual(self):
+        # 이슈 #1: 블로그 글은 그림을 태그가 아니라 ![캡션](경로)로 넣는다
+        doc = "## 1. 공간\n\n![점들과 볼록 껍질](a.svg)\n\n## 2. 시간\n\n글만 있다.\n"
+        self.assertEqual(sections_without_visual(doc), ["2. 시간"])
+
+    def test_markdown_image_caption_with_brackets_counts_as_visual(self):
+        # 알고리즘 글 캡션에는 a[2], arr=[2,5,8] 같은 대괄호가 흔하다
+        doc = "## 1. 정렬\n\n![앞쪽 3칸은 a[2]보다 작다](sort.svg)\n\n## 2. 탐색\n\n글만 있다.\n"
+        self.assertEqual(sections_without_visual(doc), ["2. 탐색"])
+
+    def test_plain_link_is_not_a_visual(self):
+        doc = "## 1. 참고\n\n[설명 문서](guide.md)\n\n## 2. 그림\n\n![구조도](b.svg)\n"
+        self.assertEqual(sections_without_visual(doc), ["1. 참고"])
 
     def test_table_is_not_a_visual(self):
         # 사용자 판단(2026-11-20): 표만 있는 절은 시각 자료가 없는 절이다

@@ -17,7 +17,9 @@ SENT_RE = re.compile(r"(?<=[.?!])\s+")
 CLAUSE_COMMA_RE = re.compile(r"[가-힣](?:어서|아서|해서|므로|니까|는데|지만|면서|으며|이며|며|고|면|니),\s")
 # 앞뒤 경계는 ASCII로만 본다. 한글 조사(「base_dt로」)는 경계다.
 IDENT_RE = re.compile(r"(?<![A-Za-z0-9_`$])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![A-Za-z0-9_`$])")
-VISUAL_RE = re.compile(r"^\s*(<image|<figure|<img|<embed|<iframe|<svg)", re.I)  # 표는 시각 자료로 치지 않는다
+# 그림 태그나 마크다운 그림 ![캡션](경로)로 시작하는 줄. 캡션에 a[2] 같은 대괄호가 있어도 센다.
+# 표는 시각 자료로 치지 않는다.
+VISUAL_RE = re.compile(r"^\s*(<image|<figure|<img|<embed|<iframe|<svg|!\[.*\]\()", re.I)
 H2_RE = re.compile(r"^##\s+(?!#)(.*)")
 
 
