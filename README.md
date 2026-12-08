@@ -43,6 +43,18 @@ Nisaba는 이 네 가지를 절차와 스크립트로 막는다.
 
 에이전트는 `/` 목록에 뜨지 않는다. 사용자가 부를 때는 입구 스킬 `cold-read`, `rubric-review`를 쓴다.
 
+## 스킬별 설명
+
+스킬마다 언제 불리는지, 어떤 순서로 일하는지, 어떤 에이전트와 스크립트를 어떻게 쓰는지를 따로 정리했다. 공통 낱말과 스킬끼리의 관계는 [`docs/skills/README.md`](docs/skills/README.md)에 있다.
+
+| 스킬 | 설명 문서 | 부르는 에이전트 | 실행하는 스크립트 |
+| --- | --- | --- | --- |
+| `nisaba:write-explainer` | [write-explainer.md](docs/skills/write-explainer.md) | `cold-reader`, `rubric-reviewer` | 검사 4개, `check_quotes.py`, `review_state.py` |
+| `nisaba:cold-read` | [cold-read.md](docs/skills/cold-read.md) | `cold-reader` | `check_quotes.py`, `review_state.py` |
+| `nisaba:rubric-review` | [rubric-review.md](docs/skills/rubric-review.md) | `rubric-reviewer` | `check_numbers.py`, `review_state.py` |
+| `nisaba:write-docs-manual` | [write-docs-manual.md](docs/skills/write-docs-manual.md) | 사용자가 요청할 때만 `cold-read`를 거쳐 `cold-reader` | `build_docx.py`, `patch_docx_chapters.py`, `update_docx.ps1`, `compose.cjs` |
+| `nisaba:write-notion-manual` | [write-notion-manual.md](docs/skills/write-notion-manual.md) | 없음 | 없음(노션 도구로 쓴다) |
+
 ## 설치
 
 ```bash
