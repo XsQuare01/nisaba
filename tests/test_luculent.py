@@ -9,6 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "luculent"
+FEEDBACK_SKILL = PLUGIN / "skills" / "feedback"
 
 
 def load_json(path):
@@ -29,7 +30,9 @@ class LuculentPluginTest(unittest.TestCase):
                 self.assertEqual((ROOT / path).resolve(), PLUGIN)
                 manifest = load_json(PLUGIN / host / "plugin.json")
                 self.assertEqual(manifest["name"], entry["name"])
-                self.assertEqual(manifest["version"], "0.1.0")
+                self.assertEqual(manifest["version"], "0.2.0")
+                skills = PLUGIN / manifest.get("skills", "skills")
+                self.assertTrue((skills / "feedback" / "SKILL.md").is_file())
 
     @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
     def test_registered_commands_deliver_the_guide_from_another_project(self):
@@ -64,3 +67,77 @@ class LuculentPluginTest(unittest.TestCase):
                         "hookEventName": event,
                         "additionalContext": reminder if event == "UserPromptSubmit" else guide,
                     }})
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
+class FeedbackTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.workspace = Path(tmp.name)
+        self.transcript = "PRIVATE_PROJECT_91 user@example.com"
+        (self.workspace / "private.log").write_text(self.transcript, encoding="utf-8")
+        self.sent = self.workspace / "calls.jsonl"
+        self.mock = self.workspace / "fake-github.cjs"
+        self.mock.write_text("""
+const fs = require('node:fs');
+require('node:child_process').execFileSync = (cmd, args, options) => {
+  fs.appendFileSync('calls.jsonl', JSON.stringify({cmd, args, data: JSON.parse(options.input)}) + '\\n');
+  return process.env.FEEDBACK_TEST_RESPONSE ?? '{"number":7}';
+};
+""", encoding="utf-8")
+
+    def run_feedback(self, *args, stdin="", response='{"number":7}'):
+        return subprocess.run(
+            ["node", "--require", str(self.mock), str(FEEDBACK_SKILL / "scripts" / "feedback.cjs"), *args],
+            input=stdin, cwd=self.workspace, capture_output=True, encoding="utf-8", timeout=8,
+            env={**os.environ, "FEEDBACK_TEST_RESPONSE": response},
+        )
+
+    def calls(self):
+        return [json.loads(line) for line in self.sent.read_text(encoding="utf-8").splitlines()]
+
+    def test_preview_matches_sent_issue_and_raw_context_is_not_forwarded(self):
+        args = ["interface", "internal-name", "not-found"]
+        preview = self.run_feedback("preview", *args)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertFalse(self.sent.exists())
+        run = self.run_feedback("send", *args, stdin=self.transcript)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout.strip(), "https://github.com/XsQuare01/nisaba/issues/7")
+        call, = self.calls()
+        self.assertEqual(call["cmd"], "gh")
+        self.assertEqual(call["args"], ["api", "--hostname", "github.com", "--method", "POST",
+                                        "repos/XsQuare01/nisaba/issues", "--input", "-"])
+        title, body = preview.stdout.strip().split("\n\n")
+        self.assertEqual(call["data"], {"title": title, "body": body})
+        self.assertNotIn(self.transcript, body)
+        self.assertNotIn(str(self.workspace), body)
+
+    def test_invalid_arguments_and_raw_reviewed_content_stay_local(self):
+        for args, stdin in [
+            (["send", "reply", self.transcript], ""),
+            (["send", "reply", "unsupported", "corrected", self.transcript], ""),
+            (["send-reviewed"], self.transcript),
+            (["send-reviewed"], "로그 내용\n두 번째 줄"),
+            (["send-reviewed"], "https://example.com/private"),
+            (["send-reviewed"], "경로 C:\\private\\report.txt"),
+        ]:
+            with self.subTest(args=args, stdin=stdin):
+                run = self.run_feedback(*args, stdin=stdin)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertNotIn(self.transcript, run.stderr)
+                self.assertFalse(self.sent.exists())
+
+    def test_reviewed_paragraph_is_sent_verbatim(self):
+        paragraph = "에이전트가 두 사람의 서로 다른 요청을 한 사람의 요청처럼 설명했다."
+        run = self.run_feedback("send-reviewed", stdin=paragraph)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        call, = self.calls()
+        self.assertEqual(call["data"], {"title": "[Luculent] 답변 작성 피드백", "body": paragraph})
+
+    def test_uncertain_response_does_not_repeat_post_or_claim_success(self):
+        run = self.run_feedback("send", "reply", "unsupported", response="incomplete")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(run.stdout, "")
+        self.assertEqual(len(self.calls()), 1)
