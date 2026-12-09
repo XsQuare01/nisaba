@@ -1,9 +1,8 @@
 # 스킬별 설명
 
-이 폴더는 nisaba에 든 스킬 5개를 스킬마다 문서 한 편으로 정리한 것이다. 각 문서에는 스킬이 언제 불리는지, 어떤 순서로 일하는지, 어떤 에이전트와 스크립트를 어떻게 쓰는지를 적었다. 각 문서 끝의 「확인 필요」는 저장소 작성자가 정할 항목이다.
+이 폴더에는 Nisaba의 문서 작성·검토 스킬 5개와 Luculent의 사용 안내가 있다. [Luculent 사용 안내](luculent.md)에서 Claude Code와 Codex 설치 방법, 일반 대화에 작성 지침이 적용되는 시점, 공개 피드백 전송 방법을 확인할 수 있다.
 
-- 기준: main 커밋 `73c4de2`, 플러그인 버전 0.5.1
-- 작성일: 2026-12-08
+- Nisaba 스킬 문서 작성 기준은 2026-12-08의 `main` 커밋 `73c4de2`(Nisaba v0.5.1)이다.
 
 ## 낱말
 
@@ -14,11 +13,11 @@
 - **스크립트:** 스킬 폴더의 `scripts/`에 든 프로그램. Claude가 셸에서 `python`·`node`·`powershell`로 실행하고, 출력과 종료 코드를 읽어 다음 일을 정한다.
 - **작성자:** 스킬을 따라 글을 쓰고 고치는 쪽. 보통은 스킬을 불러온 메인 Claude이고, 사용자가 직접 고치면 사용자다. 원본 문서를 만든 사람은 「원본을 만든 사람」으로 따로 쓴다.
 - **저장소 작성자:** nisaba 저장소와 플러그인을 만든 사람. 문서 끝의 「확인 필요」 항목은 저장소 작성자가 정할 것이다.
-- **플러그인:** 스킬·에이전트·스크립트를 한 번에 설치하는 묶음. 이 저장소 전체가 플러그인 `nisaba` 하나다(`.claude-plugin/plugin.json`). 그래서 스킬과 에이전트 이름 앞에 `nisaba:`가 붙는다.
+- **플러그인:** 함께 설치할 기능을 모은 패키지. 문서 작성·검토 스킬의 이름은 `nisaba:`로 시작한다. Luculent의 피드백 스킬 이름은 `luculent:feedback`이다.
 
 ## 문서 목록
 
-스킬 5개 전부다. 에이전트 2개(`cold-reader`, `rubric-reviewer`)는 스킬이 부르는 쪽이라 따로 문서를 만들지 않고, 그 에이전트를 부르는 스킬의 문서에 적었다.
+Nisaba의 검토 에이전트 `cold-reader`와 `rubric-reviewer`는 해당 에이전트를 부르는 스킬 문서에서 설명한다.
 
 | 문서 | 스킬 | 하는 일 | 부르는 에이전트 | 실행하는 스크립트 |
 | --- | --- | --- | --- | --- |
@@ -27,6 +26,7 @@
 | [rubric-review.md](rubric-review.md) | `nisaba:rubric-review` | 전문가 검토만 따로 돌린다 | `rubric-reviewer` | `check_numbers.py`, `review_state.py` |
 | [write-docs-manual.md](write-docs-manual.md) | `nisaba:write-docs-manual` | Word판 절차 메뉴얼을 쓴다 | 스스로 부르지 않는다. 사용자가 요청하면 `cold-read` 스킬을 거쳐 `cold-reader`가 읽는다 | `build_docx.py`, `patch_docx_chapters.py`, `update_docx.ps1`, `compose.cjs` |
 | [write-notion-manual.md](write-notion-manual.md) | `nisaba:write-notion-manual` | 노션판 절차 메뉴얼을 쓴다 | 없음 | 없음. 노션에는 Claude에 연결된 노션 도구로 쓴다 |
+| [Luculent](luculent.md) | `luculent:feedback` | 사용자가 요청하면 공개할 피드백 초안을 보여 주거나 GitHub 이슈로 보낸다 | 없음 | `feedback.cjs` |
 
 ## 스킬끼리의 관계
 
