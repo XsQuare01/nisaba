@@ -3,6 +3,7 @@
 이 폴더에는 Nisaba의 문서 작성·검토 스킬 5개와 Luculent의 사용 안내가 있다. [Luculent 사용 안내](luculent.md)에서 Claude Code와 Codex 설치 방법, 일반 대화에 작성 지침이 적용되는 시점, 공개 피드백 전송 방법을 확인할 수 있다.
 
 - Nisaba 스킬 문서 작성 기준은 2026-12-08의 `main` 커밋 `73c4de2`(Nisaba v0.5.1)이다.
+- 독자 검토 결과를 사용자에게 전달하는 방법은 [Nisaba v0.5.2의 보고 지침](cold-read.md#5-보고하기)에 맞춰 갱신했다.
 
 ## 낱말
 

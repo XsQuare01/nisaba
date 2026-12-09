@@ -11,6 +11,8 @@ const tasks = new Map([
 ]);
 
 const problems = new Map([
+  ['vague-location', '에이전트가 위치를 뭉뚱그려 설명해서 문서의 어느 부분을 가리키는지 분명하지 않았다.'],
+  ['wrong-location', '에이전트가 지적한 내용을 문서의 다른 위치에 잘못 연결했다.'],
   ['internal-name', '에이전트가 화면 표시명 대신 코드 내부 이름을 썼다.'],
   ['invented-term', '에이전트가 프로젝트에서 쓰지 않는 용어를 만들어 썼다.'],
   ['translation', '에이전트가 통용되는 용어를 어색한 한국어로 옮겼다.'],

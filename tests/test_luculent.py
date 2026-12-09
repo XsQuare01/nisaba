@@ -30,7 +30,7 @@ class LuculentPluginTest(unittest.TestCase):
                 self.assertEqual((ROOT / path).resolve(), PLUGIN)
                 manifest = load_json(PLUGIN / host / "plugin.json")
                 self.assertEqual(manifest["name"], entry["name"])
-                self.assertEqual(manifest["version"], "0.2.0")
+                self.assertEqual(manifest["version"], "0.3.0")
                 skills = PLUGIN / manifest.get("skills", "skills")
                 self.assertTrue((skills / "feedback" / "SKILL.md").is_file())
 
@@ -43,6 +43,8 @@ class LuculentPluginTest(unittest.TestCase):
             guide = (installed / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
             reminder = guide.split("\n\n")[1]
             self.assertIn("사용자에게 보이는", reminder)
+            for term in ("에이전트가 지은 이름", "절 번호와 제목", "단계와 그림 번호"):
+                self.assertIn(term, reminder)
             cases = [("SessionStart", source) for source in
                      ("startup", "resume", "clear", "fork", "compact")]
             cases += [("UserPromptSubmit", None), ("SubagentStart", None)]
@@ -141,3 +143,28 @@ require('node:child_process').execFileSync = (cmd, args, options) => {
         self.assertNotEqual(run.returncode, 0)
         self.assertEqual(run.stdout, "")
         self.assertEqual(len(self.calls()), 1)
+
+    def test_private_example_is_ignored_and_independent_from_publication(self):
+        repo = self.workspace / "local checkout"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        config = self.workspace / "gitconfig"
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": str(config)}
+        subprocess.run(["git", "config", "--global", "luculent.privateRepo", str(repo)], env=env, check=True)
+        (repo / ".gitignore").write_text("evals/private/\n", encoding="utf-8")
+        command = ["node", str(FEEDBACK_SKILL / "scripts" / "keep-example.cjs")]
+        example = {"sentence": self.transcript, "feedback": "어느 절인지 밝혀 주세요."}
+        def run():
+            return subprocess.run(command, input=json.dumps(example), capture_output=True,
+                                  cwd=self.workspace, encoding="utf-8", env=env, timeout=10)
+
+        for _ in range(2):
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn(self.transcript, result.stdout + result.stderr)
+        file, = (repo / "evals/private/luculent/examples").glob("*.json")
+        self.assertEqual(load_json(file), example)
+        self.assertFalse(self.sent.exists())
+        (repo / ".gitignore").write_text("", encoding="utf-8")
+        example["sentence"] = "Another private sentence"
+        self.assertNotEqual(run().returncode, 0)
+        self.assertEqual(list(file.parent.glob("*.json")), [file])
