@@ -43,7 +43,7 @@ class LuculentPluginTest(unittest.TestCase):
             guide = (installed / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
             reminder = guide.split("\n\n")[1]
             self.assertIn("사용자에게 보이는", reminder)
-            for term in ("에이전트가 지은 이름", "절 번호와 제목", "단계와 그림 번호"):
+            for term in ("에이전트가 지은 이름", "번호가 있으면", "번호가 없으면", "문단 첫 구절"):
                 self.assertIn(term, reminder)
             cases = [("SessionStart", source) for source in
                      ("startup", "resume", "clear", "fork", "compact")]
@@ -144,13 +144,39 @@ require('node:child_process').execFileSync = (cmd, args, options) => {
         self.assertEqual(run.stdout, "")
         self.assertEqual(len(self.calls()), 1)
 
-    def test_private_example_is_ignored_and_independent_from_publication(self):
+    def configure_private_repo(self):
         repo = self.workspace / "local checkout"
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         config = self.workspace / "gitconfig"
         env = {**os.environ, "GIT_CONFIG_GLOBAL": str(config)}
         subprocess.run(["git", "config", "--global", "luculent.privateRepo", str(repo)], env=env, check=True)
         (repo / ".gitignore").write_text("evals/private/\n", encoding="utf-8")
+        return repo, env
+
+    @unittest.skipUnless(shutil.which("powershell.exe"), "Windows PowerShell 5.1이 필요합니다")
+    def test_powershell_feedback_pipelines_preserve_korean(self):
+        repo, env = self.configure_private_repo()
+        paragraph = "에이전트가 신청서와 승인서에 같은 이름을 붙였다."
+        example = {"sentence": "3.2의 저장", "feedback": "어느 문단을 말하나요?"}
+        # Use the documented setup in a fresh shell, just as each agent tool call would.
+        instructions = (FEEDBACK_SKILL / "SKILL.md").read_text(encoding="utf-8")
+        setup = instructions.split("```powershell\n", 1)[1].split("\n```", 1)[0]
+        env.update(FEEDBACK_MOCK=str(self.mock), FEEDBACK_SCRIPTS=str(FEEDBACK_SKILL / "scripts"))
+        for payload, command in [
+            (paragraph, 'node --require "$env:FEEDBACK_MOCK" "$env:FEEDBACK_SCRIPTS/feedback.cjs" send-reviewed'),
+            (json.dumps(example, ensure_ascii=False), 'node "$env:FEEDBACK_SCRIPTS/keep-example.cjs"'),
+        ]:
+            script = f"{setup}\n$env:FEEDBACK_INPUT | {command}\nexit $LASTEXITCODE"
+            subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                           env={**env, "FEEDBACK_INPUT": payload}, cwd=self.workspace, capture_output=True,
+                           check=True, timeout=15)
+        call, = self.calls()
+        self.assertEqual(call["data"]["body"], paragraph)
+        file, = (repo / "evals/private/luculent/examples").glob("*.json")
+        self.assertEqual(load_json(file), example)
+
+    def test_private_example_is_ignored_and_independent_from_publication(self):
+        repo, env = self.configure_private_repo()
         command = ["node", str(FEEDBACK_SKILL / "scripts" / "keep-example.cjs")]
         example = {"sentence": self.transcript, "feedback": "어느 절인지 밝혀 주세요."}
         def run():
