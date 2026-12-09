@@ -1,0 +1,7 @@
+{
+  "name": "luculent",
+  "version": "0.1.0",
+  "description": "일반 대화부터 진행 보고와 문서까지, 사용자가 읽는 모든 답변에 한국어 작성 지침을 적용한다.",
+  "author": { "name": "XsQuare01" },
+  "license": "MIT"
+}
