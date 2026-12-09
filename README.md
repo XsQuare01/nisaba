@@ -1,8 +1,11 @@
-# Nisaba
+# Nisaba · Luculent
 
-수학·공학 해설 글, 기능 개발기, 절차 메뉴얼을 쓰는 Claude Code 플러그인이다. 글을 쓰기 전에 독자와 근거를 정하고, 쓴 뒤에 숫자를 다시 계산하고, 쓴 사람과 다른 맥락의 독자에게 읽힌다.
+이 저장소에서 Nisaba와 Luculent를 각각 설치할 수 있다.
 
-이 저장소에는 [Luculent](plugins/luculent/README.md)도 있다. Luculent는 Claude Code와 Codex에서 일반 질문, 진행 보고, 최종 답변 등 사용자가 읽는 모든 글에 한국어 작성 지침을 적용한다.
+| 플러그인 | 지원 도구 | 하는 일 |
+| --- | --- | --- |
+| [Nisaba](docs/skills/README.md) | Claude Code | 수학·공학 해설 글, 기능 개발기, 절차 메뉴얼을 작성한다. 에이전트는 글을 쓰기 전에 독자와 근거를 정하고, 초안을 쓴 뒤에 숫자를 검산하고 독자가 이해할 수 있는지 검토한다. |
+| [Luculent](docs/skills/luculent.md) | Claude Code · Codex | 세션을 시작하거나 사용자가 질문하면 에이전트에게 한국어 작성 지침을 전달한다. 지침은 일반 대화, 진행 알림, 확인 질문, 최종 답변과 문서에 적용된다. 사용자가 요청하면 대화 원문을 뺀 피드백을 공개 GitHub 이슈로 보낼 수 있다. |
 
 > **이름:** 니사바(Nisaba)는 수메르 신화에서 글쓰기와 셈을 맡은 여신이다. 서기들은 점토판 끝에 "니사바를 찬양하라"를 적었다. 이 플러그인도 글과 숫자를 함께 다룬다.
 
@@ -18,6 +21,8 @@
 Nisaba는 이 네 가지를 절차와 스크립트로 막는다.
 
 ## 구성
+
+Nisaba 플러그인은 다음 스킬, 에이전트, 스크립트와 참고 문서를 포함한다.
 
 | 종류 | 이름 | 하는 일 |
 | --- | --- | --- |
@@ -41,7 +46,7 @@ Nisaba는 이 네 가지를 절차와 스크립트로 막는다.
 | 참고 문서 | `write-docs-manual/references/*.md` 14개 | 메뉴얼 공통 규칙: 핵심 규칙 한 장, 넣고 뺄 것, 구조·뼈대, 단계·표기·값, 강조 상자·안전, 그림, Word판, 개정, 점검표, AI 작업 양식, 기록 양식, 나쁜 예 → 좋은 예. 작업 종류마다 읽을 파일만 읽는다 |
 | 참고 문서 | `write-notion-manual/references/notion.md` | 노션판 규칙: Word판 → 노션 대응표, 메인 페이지, 레이아웃, 바뀐 장만 옮기기, 대응 기록 양식 |
 
-에이전트는 글을 읽기만 한다. 글을 고치는 일은 작성자가 한다.
+Nisaba의 두 검토 에이전트는 글을 읽고 검토 결과를 보고한다. 작성자가 글을 고친다.
 
 에이전트는 `/` 목록에 뜨지 않는다. 사용자가 부를 때는 입구 스킬 `cold-read`, `rubric-review`를 쓴다.
 
@@ -56,8 +61,13 @@ Nisaba는 이 네 가지를 절차와 스크립트로 막는다.
 | `nisaba:rubric-review` | [rubric-review.md](docs/skills/rubric-review.md) | `rubric-reviewer` | `check_numbers.py`, `review_state.py` |
 | `nisaba:write-docs-manual` | [write-docs-manual.md](docs/skills/write-docs-manual.md) | 사용자가 요청할 때만 `cold-read`를 거쳐 `cold-reader` | `build_docx.py`, `patch_docx_chapters.py`, `update_docx.ps1`, `compose.cjs` |
 | `nisaba:write-notion-manual` | [write-notion-manual.md](docs/skills/write-notion-manual.md) | 없음 | 없음(노션 도구로 쓴다) |
+| `luculent:feedback` | [Luculent 사용 안내](docs/skills/luculent.md#피드백-보내기) | 없음 | `feedback.cjs` |
 
 ## 설치
+
+Luculent 설치 명령과 활성화 확인 방법은 [Claude Code 설치](docs/skills/luculent.md#claude-code)와 [Codex 설치](docs/skills/luculent.md#codex)에 있다.
+
+Nisaba는 Claude Code에서 다음 명령으로 설치한다.
 
 ```bash
 claude plugin marketplace add XsQuare01/nisaba
@@ -126,7 +136,7 @@ python $S/review_state.py status --state reviews/state.json --require check_numb
 
 ## 검증
 
-- 단위 테스트: `python -m unittest discover -s tests` (96개)
+- 단위 테스트: `python -m unittest discover -s tests`
 - 에이전트 시험: [`evals/README.md`](evals/README.md). 공개 보류 시험 4개는 블로그 실제 사례다. 회사 문서로 만든 기본 시험은 저장소에 넣지 않았다.
 
 ## 한계

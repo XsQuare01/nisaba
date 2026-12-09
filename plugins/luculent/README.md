@@ -4,6 +4,8 @@ Claude Code와 Codex에서 사용자가 읽는 모든 답변에 [공통 작성 �
 
 ## 로컬 저장소에서 사용하기
 
+GitHub에서 바로 설치하는 명령과 설치 상태를 확인하는 방법은 [Luculent 사용 안내](../../docs/skills/luculent.md#설치와-확인)에 있다.
+
 Node.js가 설치되어 있고 터미널에서 `node`를 실행할 수 있어야 한다. 아래 명령은 Nisaba 저장소 최상위 폴더에서 실행한다.
 
 **Claude Code**에서 한 세션 동안 바로 사용하려면 다음 명령으로 시작한다.
