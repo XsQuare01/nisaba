@@ -1,4 +1,4 @@
-# Luculent v0.3.0
+# Luculent v0.3.1
 
 Claude Code와 Codex에서 사용자가 읽는 모든 답변에 [공통 작성 지침](writing-guide.ko.md)을 전달하는 플러그인이다. 사용자는 평소처럼 질문하면 된다. 에이전트는 첫 진행 알림부터 확인 질문, 오류 설명, 최종 답변과 문서까지 같은 기준으로 쓴다. 사용자가 다른 언어나 특정 형식을 요청하면 해당 요청을 따른다.
 
@@ -36,7 +36,9 @@ Codex에서 `/hooks`를 열고 `luculent`의 `SessionStart`, `UserPromptSubmit`,
 | --- | --- |
 | 세션 시작·재개·초기화 또는 대화 압축 후 | 공통 작성 지침 전문 |
 | 사용자가 질문을 보낼 때마다 | 같은 파일의 첫 문단. 이번 답변의 모든 사용자용 문장에 적용할 기준 |
-| 하위 에이전트 시작 | 공통 작성 지침 전문. 하위 에이전트도 사용자에게 전달할 글을 같은 기준으로 작성 |
+| 하위 에이전트 시작 | 공통 작성 지침 전문. 글을 처음 읽는 `nisaba:cold-reader`에게는 전달하지 않는다. |
+
+Claude Code에서 Nisaba를 사용자 범위에 설치하면 Luculent 작성 지침이 다른 프로젝트의 일반 대화에도 적용된다. [Nisaba를 계속 쓰면서 작성 지침만 끄는 방법](../../docs/skills/luculent.md#작성-지침-끄기)
 
 에이전트는 답변을 생성하기 전에 지침을 받는다. 개별 문장의 품질은 모델과 작업에 따라 달라질 수 있다. [Claude Code 훅 문서](https://code.claude.com/docs/en/hooks) · [Codex 훅 문서](https://learn.chatgpt.com/docs/hooks)
 

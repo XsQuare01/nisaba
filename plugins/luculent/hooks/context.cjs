@@ -1,8 +1,10 @@
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-// Both hosts send one JSON object on stdin. Only the event name is needed.
-const { hook_event_name: event } = JSON.parse(readFileSync(0, 'utf8'));
+const { hook_event_name: event, agent_type: agentType } = JSON.parse(readFileSync(0, 'utf8'));
+// A first-time reader evaluates the document without the author's writing instructions.
+if (agentType === 'nisaba:cold-reader' || process.env.LUCULENT_DISABLE_GUIDE === '1') return;
+
 const guide = readFileSync(join(__dirname, '..', 'writing-guide.ko.md'), 'utf8').trim();
 
 // The opening paragraph is also the short reminder for later user turns.

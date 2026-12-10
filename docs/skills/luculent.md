@@ -8,11 +8,14 @@ Luculent는 Claude Code와 Codex에서 에이전트가 쓰는 모든 한국어 �
 
 ### Claude Code
 
-Nisaba 0.5.3부터 Claude Code는 Nisaba와 같은 범위에 Luculent를 함께 설치한다. GitHub 마켓플레이스에서 이전 Nisaba를 설치했다면 터미널에서 다음 명령을 실행한다.
+Nisaba 0.5.3부터 Claude Code는 Nisaba를 설치할 때 Luculent도 설치한다. Claude Code 2.1.341에서 사용자(`user`), 프로젝트(`project`), 로컬(`local`) 범위를 각각 빈 설정으로 시험했다. 매번 Nisaba만 설치했고, 설치 목록에서 두 플러그인의 범위가 일치했다. 사용자 범위라면 다른 프로젝트의 일반 대화에도 작성 지침이 적용된다.
+
+GitHub 마켓플레이스에서 이전 버전을 설치했다면 터미널에서 다음 명령을 실행한다.
 
 ```sh
 claude plugin marketplace update nisaba
 claude plugin update nisaba@nisaba
+claude plugin update luculent@nisaba
 claude plugin list
 ```
 
@@ -38,9 +41,25 @@ codex plugin list --marketplace nisaba
 
 목록에 `luculent@nisaba`가 `installed, enabled`로 표시되면 Codex 대화창에서 `/hooks`를 연다. Luculent의 `SessionStart`, `UserPromptSubmit`, `SubagentStart` 세 항목을 신뢰하도록 설정한 뒤 새 세션을 연다. Codex는 사용자가 신뢰한 훅을 실행한다.
 
+## 작성 지침 끄기
+
+Luculent 0.3.1부터 Nisaba의 스킬을 쓰면서 작성 지침만 끌 수 있다. 이 PC의 모든 Claude Code 프로젝트에 적용하려면 `~/.claude/settings.json`에 다음 값을 추가한다. 한 프로젝트에서 본인에게만 적용하려면 그 프로젝트의 `.claude/settings.local.json`에 추가한다. 이미 `env` 항목이 있으면 그 안에 값 하나만 추가한다.
+
+```json
+{
+  "env": {
+    "LUCULENT_DISABLE_GUIDE": "1"
+  }
+}
+```
+
+설정 후 새 대화를 열면 세션 시작, 질문 입력, 하위 에이전트 시작 시 작성 지침이 전달되지 않는다. 다시 켜려면 추가한 값을 지우고 새 대화를 연다. 이미 이전 대화에 들어간 지침은 그 대화의 기록에 남는다. 공개 피드백은 여전히 사용자가 요청할 때만 전송한다.
+
+Claude Code 2.1.341의 빈 사용자 설정에서 의존 플러그인 자체를 끄는 방법도 시험했다. Nisaba를 켠 상태에서 `claude plugin disable luculent@nisaba`를 실행하자 Claude Code가 요청을 거절했다. Luculent만 제거하는 명령은 경고와 함께 성공했지만, 다시 불러온 세션에서는 `/nisaba:cold-read`도 사라졌다. Nisaba를 계속 쓰려면 위의 `env` 설정을 사용한다.
+
 ## 일반 대화에서 작동하는 방식
 
-세션이 시작되면 에이전트는 작성 지침 전체를 받는다. 사용자가 질문할 때마다 Luculent는 핵심 지침을 한 번 더 전달한다. 하위 에이전트가 작업을 시작할 때도 지침 전체를 받는다. 사용자는 별도 명령을 입력할 필요가 없다.
+세션이 시작되면 에이전트는 작성 지침 전체를 받는다. 사용자가 질문할 때마다 Luculent는 핵심 지침을 한 번 더 전달한다. 하위 에이전트도 시작할 때 지침을 받는다. 예외는 `nisaba:cold-reader`다. 이 독자는 작성자의 보고 기준을 모르는 상태에서 글을 읽고 막힌 곳을 기록한다. `nisaba:rubric-reviewer`는 정해진 평가 기준으로 전문가 보고서를 작성하므로 작성 지침을 받는다. [Claude Code가 훅에 전달하는 에이전트 이름](https://code.claude.com/docs/en/hooks#subagentstart)
 
 핵심 지침에는 어떤 용어를 쓸 수 있는지, 문서에서 지적한 위치를 어떻게 표시하는지가 들어 있다. 진행 알림은 기본적으로 한국어로 쓴다. 저장소가 커밋 메시지나 코드 주석의 언어를 정했다면 에이전트는 해당 산출물을 저장소 규칙에 맞춰 쓴다.
 

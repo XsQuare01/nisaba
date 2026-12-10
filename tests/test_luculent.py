@@ -37,7 +37,7 @@ class LuculentPluginTest(unittest.TestCase):
                 self.assertEqual((ROOT / path).resolve(), PLUGIN)
                 manifest = load_json(PLUGIN / host / "plugin.json")
                 self.assertEqual(manifest["name"], entry["name"])
-                self.assertEqual(manifest["version"], "0.3.0")
+                self.assertEqual(manifest["version"], "0.3.1")
                 skills = PLUGIN / manifest.get("skills", "skills")
                 self.assertTrue((skills / "feedback" / "SKILL.md").is_file())
 
@@ -68,7 +68,7 @@ class LuculentPluginTest(unittest.TestCase):
                         payload["prompt"] = "무엇이 달라졌어?"
                     run = subprocess.run(
                         handler["command"], shell=True, cwd=tmp, check=True,
-                        env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(installed)},
+                        env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(installed), "LUCULENT_DISABLE_GUIDE": "0"},
                         input=json.dumps(payload), capture_output=True, encoding="utf-8",
                         timeout=10,
                     )
@@ -76,6 +76,27 @@ class LuculentPluginTest(unittest.TestCase):
                         "hookEventName": event,
                         "additionalContext": reminder if event == "UserPromptSubmit" else guide,
                     }})
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
+    def test_guide_is_silent_for_cold_reader_and_when_turned_off(self):
+        hooks = load_json(PLUGIN / "hooks/hooks.json")["hooks"]
+        guide = (PLUGIN / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
+        for event, groups in hooks.items():
+            for agent, disabled in (("nisaba:cold-reader", False), ("nisaba:rubric-reviewer", True),
+                                    ("nisaba:rubric-reviewer", False), ("other:cold-reader", False)):
+                with self.subTest(event=event, agent=agent, disabled=disabled):
+                    payload = {"hook_event_name": event, "agent_type": agent}
+                    result = subprocess.run(
+                        groups[0]["hooks"][0]["command"], shell=True, check=True, timeout=10,
+                        env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(PLUGIN),
+                             "LUCULENT_DISABLE_GUIDE": "1" if disabled else "0"},
+                        input=json.dumps(payload), capture_output=True, encoding="utf-8",
+                    )
+                    if disabled or agent == "nisaba:cold-reader":
+                        self.assertEqual(result.stdout, "")
+                    else:
+                        expected = guide.split("\n\n")[1] if event == "UserPromptSubmit" else guide
+                        self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"], expected)
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
