@@ -1,11 +1,13 @@
 # Nisaba · Luculent
 
-이 저장소에서 Nisaba와 Luculent를 각각 설치할 수 있다.
+Claude Code에서 Nisaba를 설치하면 Luculent도 함께 설치된다. 한국어 작성 지침만 쓰려면 Luculent만 설치할 수 있다.
 
 | 플러그인 | 지원 도구 | 하는 일 |
 | --- | --- | --- |
 | [Nisaba](docs/skills/README.md) | Claude Code | 수학·공학 해설 글, 기능 개발기, 절차 메뉴얼을 작성한다. 에이전트는 글을 쓰기 전에 독자와 근거를 정하고, 초안을 쓴 뒤에 숫자를 검산하고 독자가 이해할 수 있는지 검토한다. |
 | [Luculent](docs/skills/luculent.md) | Claude Code · Codex | 세션을 시작하거나 사용자가 질문하면 에이전트에게 한국어 작성 지침을 전달한다. 지침은 일반 대화, 진행 알림, 확인 질문, 최종 답변과 문서에 적용된다. 사용자가 요청하면 대화 원문을 뺀 피드백을 공개 GitHub 이슈로 보낼 수 있다. |
+
+Luculent를 쓰기 전과 후에 영어로 된 답변이나 사용자가 뜻을 다시 묻는 일이 얼마나 달라졌는지 로컬 대화 기록으로 확인할 수 있다. [Luculent 적용 전후 비교](evals/luculent.md)
 
 > **이름:** 니사바(Nisaba)는 수메르 신화에서 글쓰기와 셈을 맡은 여신이다. 서기들은 점토판 끝에 "니사바를 찬양하라"를 적었다. 이 플러그인도 글과 숫자를 함께 다룬다.
 
@@ -73,6 +75,8 @@ Nisaba는 Claude Code에서 다음 명령으로 설치한다.
 claude plugin marketplace add XsQuare01/nisaba
 claude plugin install nisaba@nisaba
 ```
+
+이미 Nisaba를 쓰고 있다면 마켓플레이스와 Nisaba를 업데이트한 뒤, 열려 있는 Claude 대화에서 `/reload-plugins`를 실행한다. Nisaba 0.5.3부터 Luculent도 함께 활성화된다. 터미널 명령과 버전 확인 방법은 [Claude Code 설치와 업데이트](docs/skills/luculent.md#claude-code)에 있다.
 
 Python 스크립트는 Python 3.10 이상의 표준 라이브러리만 쓴다. 메뉴얼 스크립트 가운데 `update_docx.ps1`은 Windows와 Word, `compose.cjs`는 Node와 Playwright가 필요하다.
 

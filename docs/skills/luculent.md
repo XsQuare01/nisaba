@@ -8,13 +8,25 @@ Luculent는 Claude Code와 Codex에서 에이전트가 쓰는 모든 한국어 �
 
 ### Claude Code
 
+Nisaba 0.5.3부터 Claude Code는 Nisaba와 같은 범위에 Luculent를 함께 설치한다. GitHub 마켓플레이스에서 이전 Nisaba를 설치했다면 터미널에서 다음 명령을 실행한다.
+
+```sh
+claude plugin marketplace update nisaba
+claude plugin update nisaba@nisaba
+claude plugin list
+```
+
+목록에서 `nisaba@nisaba`가 0.5.3 이상이고 `luculent@nisaba`가 활성화됐는지 확인한다. 이미 열려 있는 Claude 대화에서는 `/reload-plugins`를 입력한 뒤 작업을 이어간다. 로컬 폴더를 마켓플레이스로 등록했다면 먼저 그 폴더를 새 버전으로 업데이트한다. [Claude Code의 플러그인 의존성 안내](https://code.claude.com/docs/en/plugins/dependencies#bundle-plugins-for-a-team)
+
+Luculent만 쓰려면 터미널에서 다음 명령을 실행한다.
+
 ```sh
 claude plugin marketplace add XsQuare01/nisaba
 claude plugin install luculent@nisaba --scope user
 claude plugin list
 ```
 
-목록에서 `luculent@nisaba`의 상태가 `enabled`인지 확인하고 새 Claude Code 세션을 연다. 사용자 범위에 설치하면 다른 프로젝트에서도 Luculent를 쓸 수 있다.
+사용자 범위에 설치하면 다른 프로젝트의 Claude 대화에서도 작성 지침을 받는다. 열려 있는 대화에는 `/reload-plugins`로 적용한다.
 
 ### Codex
 
@@ -29,6 +41,8 @@ codex plugin list --marketplace nisaba
 ## 일반 대화에서 작동하는 방식
 
 세션이 시작되면 에이전트는 작성 지침 전체를 받는다. 사용자가 질문할 때마다 Luculent는 핵심 지침을 한 번 더 전달한다. 하위 에이전트가 작업을 시작할 때도 지침 전체를 받는다. 사용자는 별도 명령을 입력할 필요가 없다.
+
+핵심 지침에는 어떤 용어를 쓸 수 있는지, 문서에서 지적한 위치를 어떻게 표시하는지가 들어 있다. 진행 알림은 기본적으로 한국어로 쓴다. 저장소가 커밋 메시지나 코드 주석의 언어를 정했다면 에이전트는 해당 산출물을 저장소 규칙에 맞춰 쓴다.
 
 예를 들어 사용자가 회의에서 결정한 사항을 물었는데 회의록에는 제안만 남아 있다면, 작성 지침은 에이전트에게 “운영팀이 변경을 제안했습니다”라고 쓰도록 안내한다. 에이전트가 근거 없이 승인까지 받았다고 쓰면 사용자는 같은 대화에서 바로 수정을 요청할 수 있다. [한국어 작성 지침 전문](../../plugins/luculent/writing-guide.ko.md)
 
@@ -47,3 +61,5 @@ codex plugin list --marketplace nisaba
 Luculent는 대화 원문, 프로젝트명, 파일 경로, 로그를 첨부하지 않는다. 정해진 항목으로 문제를 정확하게 설명하기 어려우면 에이전트가 프로젝트 정보를 뺀 문단을 먼저 보여 준다. 사용자가 해당 문단의 공개를 승인하면 에이전트가 전송한다.
 
 피드백을 보낼 때는 GitHub CLI(`gh`)에 로그인해야 한다. 이슈에는 로그인한 GitHub 계정이 작성자로 표시된다. [공개 이슈 목록](https://github.com/XsQuare01/nisaba/issues)
+
+사용자가 로컬 보관을 설정한 PC에서는 공개 이슈와 별도로 지적받은 문장을 비공개 평가 예문으로 남긴다. 사용자가 원문 보관을 거절하면 저장하지 않는다. [비공개 예문과 효과 측정](../../evals/luculent.md)
