@@ -1,6 +1,6 @@
 # Nisaba · Luculent
 
-이 저장소에서 Nisaba와 Luculent를 각각 설치할 수 있다.
+Claude Code에서 Nisaba를 설치하면 Luculent도 함께 설치된다. 한국어 작성 지침만 쓰려면 Luculent만 설치할 수 있다.
 
 | 플러그인 | 지원 도구 | 하는 일 |
 | --- | --- | --- |
@@ -75,6 +75,8 @@ Nisaba는 Claude Code에서 다음 명령으로 설치한다.
 claude plugin marketplace add XsQuare01/nisaba
 claude plugin install nisaba@nisaba
 ```
+
+이미 Nisaba를 쓰고 있다면 마켓플레이스와 Nisaba를 업데이트한 뒤, 열려 있는 Claude 대화에서 `/reload-plugins`를 실행한다. Nisaba 0.5.3부터 Luculent도 함께 활성화된다. 터미널 명령과 버전 확인 방법은 [Claude Code 설치와 업데이트](docs/skills/luculent.md#claude-code)에 있다.
 
 Python 스크립트는 Python 3.10 이상의 표준 라이브러리만 쓴다. 메뉴얼 스크립트 가운데 `update_docx.ps1`은 Windows와 Word, `compose.cjs`는 Node와 Playwright가 필요하다.
 

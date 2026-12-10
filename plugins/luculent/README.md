@@ -14,7 +14,7 @@ Node.js가 설치되어 있고 터미널에서 `node`를 실행할 수 있어야
 claude --plugin-dir ./plugins/luculent
 ```
 
-다른 프로젝트에서도 계속 쓰려면 사용자 범위에 설치한 뒤 새 Claude Code 세션을 연다.
+Claude Code에서 Nisaba 0.5.3 이상을 설치하면 Luculent도 함께 설치된다. 아래는 로컬 저장소에서 Luculent만 사용자 범위에 설치하는 명령이다. 열려 있는 대화에는 `/reload-plugins`로 적용한다.
 
 ```sh
 claude plugin marketplace add ./.

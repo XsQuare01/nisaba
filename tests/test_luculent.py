@@ -17,6 +17,13 @@ def load_json(path):
 
 
 class LuculentPluginTest(unittest.TestCase):
+    def test_installing_nisaba_includes_luculent_from_its_marketplace(self):
+        catalog = load_json(ROOT / ".claude-plugin/marketplace.json")
+        sources = {p["name"]: ROOT / p["source"] for p in catalog["plugins"]}
+        nisaba = load_json(sources["nisaba"] / ".claude-plugin/plugin.json")
+        self.assertIn("luculent", nisaba["dependencies"])
+        self.assertEqual(sources["luculent"].resolve(), PLUGIN)
+
     def test_marketplaces_point_to_the_versioned_plugin(self):
         for host, marketplace in (
             (".claude-plugin", ".claude-plugin/marketplace.json"),

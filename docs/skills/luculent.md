@@ -8,13 +8,25 @@ Luculent는 Claude Code와 Codex에서 에이전트가 쓰는 모든 한국어 �
 
 ### Claude Code
 
+Nisaba 0.5.3부터 Claude Code는 Nisaba와 같은 범위에 Luculent를 함께 설치한다. GitHub 마켓플레이스에서 이전 Nisaba를 설치했다면 터미널에서 다음 명령을 실행한다.
+
+```sh
+claude plugin marketplace update nisaba
+claude plugin update nisaba@nisaba
+claude plugin list
+```
+
+목록에서 `nisaba@nisaba`가 0.5.3 이상이고 `luculent@nisaba`가 활성화됐는지 확인한다. 이미 열려 있는 Claude 대화에서는 `/reload-plugins`를 입력한 뒤 작업을 이어간다. 로컬 폴더를 마켓플레이스로 등록했다면 먼저 그 폴더를 새 버전으로 업데이트한다. [Claude Code의 플러그인 의존성 안내](https://code.claude.com/docs/en/plugins/dependencies#bundle-plugins-for-a-team)
+
+Luculent만 쓰려면 터미널에서 다음 명령을 실행한다.
+
 ```sh
 claude plugin marketplace add XsQuare01/nisaba
 claude plugin install luculent@nisaba --scope user
 claude plugin list
 ```
 
-목록에서 `luculent@nisaba`의 상태가 `enabled`인지 확인하고 새 Claude Code 세션을 연다. 사용자 범위에 설치하면 다른 프로젝트에서도 Luculent를 쓸 수 있다.
+사용자 범위에 설치하면 다른 프로젝트의 Claude 대화에서도 작성 지침을 받는다. 열려 있는 대화에는 `/reload-plugins`로 적용한다.
 
 ### Codex
 
