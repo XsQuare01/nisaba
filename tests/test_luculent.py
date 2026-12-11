@@ -77,12 +77,72 @@ class LuculentPluginTest(unittest.TestCase):
                         "additionalContext": reminder if event == "UserPromptSubmit" else guide,
                     }})
 
+    def test_versions_file_lists_every_guide_and_this_version(self):
+        guides = load_json(PLUGIN / "writing-guide-versions.json")["guides"]
+        guide = (PLUGIN / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
+        title, first = guide.split("\n\n")[:2]
+        version = load_json(PLUGIN / ".claude-plugin/plugin.json")["version"]
+        current = [g for g in guides if g["title"] == title and g["firstParagraph"] == first]
+        self.assertEqual(len(current), 1)
+        self.assertIn(version, current[0]["versions"])
+        old = next(g for g in guides if "0.1.0" in g["versions"])
+        self.assertTrue(old["firstParagraph"].startswith(
+            "에이전트는 사용자에게 보이는 첫 문장부터 진행 알림, 질문, 오류 설명,"))
+        self.assertNotEqual(old["firstParagraph"], first)
+        listed = [v for g in guides for v in g["versions"]]
+        self.assertEqual(len(listed), len(set(listed)))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
+    def test_hook_failures_are_reported_in_korean(self):
+        command = load_json(PLUGIN / "hooks/hooks.json")["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        with tempfile.TemporaryDirectory() as tmp:
+            installed = Path(tmp) / "installed plugins" / "한국어"
+            shutil.copytree(PLUGIN, installed)
+            guide_file = installed / "writing-guide.ko.md"
+
+            def run(stdin, disabled="0"):
+                return subprocess.run(
+                    command, shell=True, cwd=tmp, timeout=10, input=stdin, capture_output=True,
+                    encoding="utf-8",
+                    env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(installed), "LUCULENT_DISABLE_GUIDE": disabled})
+
+            guide_file.unlink()
+            for event in ("SessionStart", "UserPromptSubmit"):
+                with self.subTest(event=event, guide="missing"):
+                    result = run(json.dumps({"hook_event_name": event}))
+                    self.assertEqual((result.returncode, result.stderr), (0, ""))
+                    message = json.loads(result.stdout)["systemMessage"]
+                    self.assertTrue(message.startswith("Luculent: 작성 지침 파일을 읽지 못해"), message)
+                    self.assertIn("ENOENT", message)
+            with self.subTest(event="SubagentStart", guide="missing"):
+                result = run(json.dumps({"hook_event_name": "SubagentStart", "agent_type": "Explore"}))
+                self.assertEqual((result.returncode, result.stdout), (1, ""))
+                line, = result.stderr.strip().splitlines()
+                self.assertTrue(line.startswith("Luculent:"), line)
+                self.assertIn("ENOENT", line)
+            with self.subTest(input="not json"):
+                result = run("not json")
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                message = json.loads(result.stdout)["systemMessage"]
+                self.assertTrue(message.startswith("Luculent: Claude Code가 보낸 훅 정보를 읽지 못해"), message)
+            with self.subTest(disabled=True):
+                result = run("not json", disabled="1")
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+            guide_file.write_text("# 제목만 있는 지침\n", encoding="utf-8")
+            with self.subTest(guide="one paragraph"):
+                result = run(json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "질문"}))
+                message = json.loads(result.stdout)["systemMessage"]
+                self.assertTrue(message.startswith("Luculent: 작성 지침 파일의 형식이 달라"), message)
+
     @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
     def test_guide_is_silent_for_cold_reader_and_when_turned_off(self):
         hooks = load_json(PLUGIN / "hooks/hooks.json")["hooks"]
         guide = (PLUGIN / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
+        silent = ("nisaba:cold-reader", "luculent:guide-checker")
         for event, groups in hooks.items():
-            for agent, disabled in (("nisaba:cold-reader", False), ("nisaba:rubric-reviewer", True),
+            for agent, disabled in (("nisaba:cold-reader", False), ("luculent:guide-checker", False),
+                                    ("nisaba:rubric-reviewer", True),
                                     ("nisaba:rubric-reviewer", False), ("other:cold-reader", False)):
                 with self.subTest(event=event, agent=agent, disabled=disabled):
                     payload = {"hook_event_name": event, "agent_type": agent}
@@ -92,7 +152,7 @@ class LuculentPluginTest(unittest.TestCase):
                              "LUCULENT_DISABLE_GUIDE": "1" if disabled else "0"},
                         input=json.dumps(payload), capture_output=True, encoding="utf-8",
                     )
-                    if disabled or agent == "nisaba:cold-reader":
+                    if disabled or agent in silent:
                         self.assertEqual(result.stdout, "")
                     else:
                         expected = guide.split("\n\n")[1] if event == "UserPromptSubmit" else guide
