@@ -8,7 +8,7 @@ import re
 import sys
 
 
-# Keep these substitutions and thresholds in sync with the original lang_scan2.py.
+# Keep these exclusions and thresholds stable for comparisons across runs.
 OMIT = [re.compile(r"```.*?```", re.S), re.compile(r"`[^`]*`"),
         re.compile(r"https?://\S+"), re.compile(r"<[^>]+>")]
 HANGUL = re.compile("[가-힣]")

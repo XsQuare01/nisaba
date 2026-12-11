@@ -2,6 +2,8 @@
 
 Claude Code에서 Nisaba를 설치하면 Luculent도 함께 설치된다. 한국어 작성 지침만 쓰려면 Luculent만 설치할 수 있다.
 
+Nisaba를 사용자 범위에 설치하면 다른 프로젝트의 일반 대화에서도 Luculent 작성 지침이 기본으로 적용된다. 처음 읽는 독자 역할인 `nisaba:cold-reader`는 지침을 받지 않는다. Nisaba는 계속 쓰면서 지침만 끄려면 Claude Code 설정의 `env`에 `LUCULENT_DISABLE_GUIDE`를 `"1"`로 지정하고 새 대화를 연다. [전체 또는 한 프로젝트에서 작성 지침 끄기](docs/skills/luculent.md#작성-지침-끄기)
+
 | 플러그인 | 지원 도구 | 하는 일 |
 | --- | --- | --- |
 | [Nisaba](docs/skills/README.md) | Claude Code | 수학·공학 해설 글, 기능 개발기, 절차 메뉴얼을 작성한다. 에이전트는 글을 쓰기 전에 독자와 근거를 정하고, 초안을 쓴 뒤에 숫자를 검산하고 독자가 이해할 수 있는지 검토한다. |
