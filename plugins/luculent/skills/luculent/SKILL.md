@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 이 스킬은 Claude Code 세션 기록을 읽어 답변마다 지침 전달 기록, 실행한 스킬과 에이전트, 언어, 지침을 어긴 곳을 로그 문서로 쓴다. 로그 문서와 임시 파일에는 대화 원문이 들어간다. 대화 원문을 사용자에게 하는 보고, 이슈, 다른 저장소, 외부 서비스로 보내지 않는다.
 
-아래에서 「스크립트」는 `${CLAUDE_PLUGIN_ROOT}/skills/luculent/scripts/luculent.cjs`다. 경로에 공백이 있을 수 있으므로 따옴표로 감싸 실행한다. 스크립트는 성공하면 표준 출력에 JSON 한 줄을 쓰고, 실패하면 표준 오류에 한국어 한 줄을 쓴다.
+아래에서 「스크립트」는 `${CLAUDE_PLUGIN_ROOT}/skills/luculent/scripts/luculent.cjs`다. 경로에 공백이 있을 수 있으므로 따옴표로 감싸 실행한다. 스크립트는 성공하면 표준 출력에 JSON 한 줄을 쓰고, 실패하면 표준 오류에 한국어 한 줄을 쓴다. 스크립트 명령에 `echo` 같은 다른 명령을 이어 붙이지 않는다. 실패하면 Bash 도구 결과에 종료 코드가 나온다.
 
 이 명령에 붙은 인자: `$ARGUMENTS`
 
