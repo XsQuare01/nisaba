@@ -39,7 +39,7 @@ class LuculentPluginTest(unittest.TestCase):
                 self.assertEqual((ROOT / path).resolve(), PLUGIN)
                 manifest = load_json(PLUGIN / host / "plugin.json")
                 self.assertEqual(manifest["name"], entry["name"])
-                self.assertEqual(manifest["version"], "0.3.1")
+                self.assertEqual(manifest["version"], "0.4.0")
                 skills = PLUGIN / manifest.get("skills", "skills")
                 self.assertTrue((skills / "feedback" / "SKILL.md").is_file())
 
