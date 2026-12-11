@@ -459,6 +459,18 @@ class CliTest(unittest.TestCase):
         self.assertIn("읽지 못한 줄: 1개", text)
         self.assertRegex(text, r"\n### 3\. \d\d:\d\d 백그라운드 작업 완료 알림 `<task-notification>`\n")
 
+    def test_finish_writes_the_date_when_a_resumed_session_crosses_days(self):
+        s = Session().context("SessionStart", GUIDE).user("첫날 질문").answer("첫날 답입니다.")
+        s.clock += timedelta(days=4)
+        s.context("SessionStart", GUIDE).user("나흘 뒤 질문").answer("나흘 뒤 답입니다.")
+        _, path = self.session_file(s)
+        out = self.run_ok("prepare", "--file", path)
+        self.write_results(out, "[]")
+        text = Path(self.run_ok("finish", "--workdir", out["workdir"])["log"]).read_text(encoding="utf-8")
+        self.assertRegex(text, r"\n### 1\. \d\d:\d\d 질문 「첫날 질문」\n")
+        self.assertRegex(text, r"\n### 2\. \d{4}-\d\d-\d\d \d\d:\d\d 질문 「나흘 뒤 질문」\n")
+        self.assertRegex(text, r"마지막으로 들어온 때: \d{4}-\d\d-\d\d \d\d:\d\d\n")
+
     def test_cleanup_only_removes_luculent_temp_folders(self):
         for name in ("other", "luculent-nested"):
             with self.subTest(name=name):

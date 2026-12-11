@@ -11,6 +11,13 @@ const day = (ms) => {
   const at = new Date(ms);
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${clock(ms)}`;
 };
+// A time inside the session: the date is written only when it differs from the session's start date,
+// so a session resumed on a later day does not look out of order.
+const within = (ms, startedAt) => {
+  if (ms === null || ms === undefined) return '--:--';
+  if (startedAt === null || startedAt === undefined) return day(ms);
+  return day(ms).slice(0, 10) === day(startedAt).slice(0, 10) ? clock(ms) : day(ms);
+};
 // Compare text the way a reader would: same characters, any run of whitespace equal.
 const normalize = (text) => String(text ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 const oneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -164,12 +171,12 @@ function renderLog(state, checked) {
   if (!ex.answers.length) push('답변이 없다.', '');
   for (const answer of ex.answers) {
     const input = ex.inputs[answer.input];
-    push(`### ${answer.n}. ${input.at === null ? '--:--' : clock(input.at)} ${input.kind} ${preview(input)}`, '');
+    push(`### ${answer.n}. ${within(input.at, ex.startedAt)} ${input.kind} ${preview(input)}`, '');
     const record = input.record === 'p1' ? '첫 문단'
       : input.record === 'fail' ? `실패(${oneLine(input.recordMessage)})` : '기록 없음';
     push(`- 이 입력에 \`UserPromptSubmit\` 훅이 보낸 지침: ${record}`);
     const start = input.lastStart;
-    push(`- 본 대화에 지침 전체가 마지막으로 들어온 때: ${!start ? '없음' : `${clock(start.at)}${start.kind === 'fail' ? ' 실패' : ''}`}`);
+    push(`- 본 대화에 지침 전체가 마지막으로 들어온 때: ${!start ? '없음' : `${within(start.at, ex.startedAt)}${start.kind === 'fail' ? ' 실패' : ''}`}`);
     if (Object.keys(answer.skills).length) {
       push(`- Claude가 실행한 스킬: ${counts(answer.skills).map(([k, n]) => `\`${k}\` ${n}회`).join(', ')}`);
     }
