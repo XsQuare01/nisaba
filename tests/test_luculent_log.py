@@ -152,5 +152,116 @@ class GuideTest(unittest.TestCase):
                 self.assertEqual(call("guide.cjs", "classifyAttachment", attachment, versions), expected)
 
 
+FAILURE = "Luculent: 작성 지침 파일을 읽지 못해 지침을 보내지 못했습니다(ENOENT). 플러그인을 다시 설치하세요."
+
+
+def full_session():
+    """A session with every input kind and record case of the design's section 5."""
+    s = Session()
+    s.context("SessionStart", "다른 플러그인 출력", GUIDE)
+    s.user("<system-reminder>x</system-reminder>\n첫 질문입니다")
+    s.context("UserPromptSubmit", P1)
+    s.answer("I am reading the session log to find the hook records first.")
+    s.assistant(tool("Skill", skill="nisaba:cold-read"))
+    s.assistant(tool("Agent", subagent_type="nisaba:cold-reader", prompt="읽어 줘"))
+    s.tool_result()
+    s.answer("세션 기록에서 지침 전달 기록을 찾아 답변마다 정리했습니다. 확인한 범위는 지금 열려 있는 이 세션 하나뿐입니다.")
+    s.queued("작업 중 메시지", origin="human")
+    s.answer("작업 중 메시지에 대한 답입니다.")
+    s.user("<task-notification>\n<task-id>t1</task-id>\n</task-notification>")
+    s.assistant(text("synthetic 줄"), model="<synthetic>")
+    s.answer("알림에 대한 답입니다.")
+    s.meta_peer("하위 에이전트의 보고")
+    s.context("UserPromptSubmit", OLD_P1)
+    s.answer("보고에 대한 답입니다.")
+    s.command("/clear")
+    s.user("<local-command-stdout></local-command-stdout>")
+    s.user("이전 대화의 요약", isCompactSummary=True)
+    s.context("SessionStart", OLD_GUIDE)
+    s.user("[Request interrupted by user]")
+    s.command("/react-code-review-plugin:code-review-full", "main")
+    s.attach("hook_system_message", content=FAILURE, hookEvent="UserPromptSubmit", hookName="UserPromptSubmit")
+    s.answer("리뷰 결과입니다.")
+    s.queued("같은 메시지", origin="human")
+    s.user("같은 메시지")
+    s.context("UserPromptSubmit", P1)
+    s.context("UserPromptSubmit", P1)
+    s.answer("같은 메시지에 대한 답입니다.")
+    s.context("UserPromptSubmit", P1)
+    s.raw("not json")
+    s.command("/luculent:luculent")
+    s.answer("로그를 만듭니다.")
+    return s
+
+
+def extract(path, cut):
+    return call("session.cjs", "extractSession", str(path), {"versions": known(), "cutAtLastLuculent": cut})
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
+class ExtractTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name) / "세션 폴더"
+
+    def test_extract_follows_the_design_rules(self):
+        path = full_session().write(self.tmp / "session.jsonl")
+        ex = extract(path, cut=True)
+        self.assertEqual([i["kind"] for i in ex["inputs"]], [
+            "질문", "작업 중 보낸 메시지", "백그라운드 작업 완료 알림", "다른 세션이나 에이전트의 메시지",
+            "명령", "명령", "작업 중 보낸 메시지"])
+        self.assertEqual([i["record"] for i in ex["inputs"]], ["p1", None, None, "p1", None, "fail", "p1"])
+        self.assertEqual(ex["inputs"][5]["recordMessage"], FAILURE)
+        self.assertEqual([a["input"] for a in ex["answers"]], [0, 1, 2, 3, 5, 6])
+        a1 = ex["answers"][0]
+        self.assertEqual((a1["skills"], a1["agents"]), ({"nisaba:cold-read": 1}, {"nisaba:cold-reader": 1}))
+        self.assertEqual((a1["progress"], a1["finalLanguage"]), ({"ko": 0, "en": 1, "none": 0}, "ko"))
+        self.assertEqual(ex["answers"][2]["final"], "알림에 대한 답입니다.")
+        self.assertEqual(ex["inputs"][0]["guide"], GUIDE)
+        self.assertEqual(ex["inputs"][5]["guide"], OLD_GUIDE)
+        self.assertEqual(ex["inputs"][0]["lastStart"]["kind"], "full")
+        self.assertEqual((ex["unattachedRecords"], ex["multiRecordInputs"], ex["malformedLines"]), (1, 1, 1))
+        self.assertEqual(ex["commands"], {"/clear": 1, "/react-code-review-plugin:code-review-full": 1})
+        self.assertEqual((ex["skills"], ex["agents"]), ({"nisaba:cold-read": 1}, {"nisaba:cold-reader": 1}))
+        self.assertEqual(ex["sessionStart"], {"full": 2, "fail": 0})
+        self.assertEqual(ex["hookFailures"], [{"event": "UserPromptSubmit", "message": FAILURE}])
+        self.assertEqual(ex["firstQuestion"], "첫 질문입니다")
+        self.assertTrue(ex["hasLuculentRecords"])
+        self.assertIsNotNone(ex["cutoffAt"])
+        self.assertTrue(all("로그를 만듭니다" not in a["final"] for a in ex["answers"]))
+        whole = extract(path, cut=False)
+        self.assertEqual(len(whole["answers"]), 7)
+        self.assertIsNone(whole["cutoffAt"])
+
+    def test_subagent_records_are_counted_separately(self):
+        parent = Session()
+        parent.user("질문")
+        cutoff = parent.clock + timedelta(minutes=30)
+        early = Session(start=parent.clock)
+        early.context("SubagentStart", GUIDE)
+        early.assistant(tool("Skill", skill="x:y"))
+        early.attach("hook_non_blocking_error", command=COMMAND, hookEvent="SubagentStart",
+                     stderr="Luculent: 작성 지침 파일을 읽지 못해 하위 에이전트에 지침을 보내지 못했습니다(ENOENT).\nstack")
+        early.write(self.tmp / "subagents" / "agent-a.jsonl")
+        late = Session(start=cutoff + timedelta(minutes=1))
+        late.context("SubagentStart", GUIDE)
+        late.write(self.tmp / "subagents" / "agent-late.jsonl")
+        (self.tmp / "subagents" / "agent-a.meta.json").write_text("{}", encoding="utf-8")
+        result = call("session.cjs", "readSubagents", str(self.tmp / "subagents"),
+                      int(cutoff.timestamp() * 1000), known())
+        self.assertEqual(result, {
+            "full": 1, "fail": 1, "skills": {"x:y": 1}, "agents": {},
+            "failures": [{"message": "Luculent: 작성 지침 파일을 읽지 못해 하위 에이전트에 지침을 보내지 못했습니다(ENOENT)."}]})
+
+    def test_session_without_luculent_records(self):
+        path = Session().user("질문").answer("답입니다.").write(self.tmp / "plain.jsonl")
+        ex = extract(path, cut=False)
+        self.assertFalse(ex["hasLuculentRecords"])
+        self.assertIsNone(ex["inputs"][0]["record"])
+        self.assertIsNone(ex["inputs"][0]["lastStart"])
+        self.assertIsNone(ex["inputs"][0]["guide"])
+
+
 if __name__ == "__main__":
     unittest.main()
