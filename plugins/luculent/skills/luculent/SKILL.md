@@ -34,7 +34,9 @@ disable-model-invocation: true
    각 에이전트가 돌려준 글을 고치지 않고 그대로 Write 도구로 그 묶음의 `result` 경로에 저장한다.
 4. 스크립트로 로그 문서를 쓴다: `node "<스크립트>" finish --workdir "<workdir>"`.
    - 종료 코드 2: 표준 오류가 가리키는 묶음(`판정 결과 <k>번`)만 판정 에이전트를 한 번 다시 실행하고, 결과를 저장한 뒤 `finish`를 다시 실행한다.
-   - 다시 실패했거나 종료 코드가 2가 아닌 실패: `node "<스크립트>" cleanup --workdir "<workdir>"`로 임시 폴더를 지우고, 표준 오류의 문구를 전하고 멈춘다. 종료 코드 4는 로그 문서를 저장하지 않았다는 뜻이다. 문구가 Git이 경로를 무시하지 않는다고 하면, `git config --global luculent.privateRepo`가 가리키는 저장소의 `.gitignore`에 `evals/private/`를 넣거나 그 설정을 지우면 된다고 알린다. 설정을 지우면 로그 문서는 Claude Code 설정 폴더의 `luculent/logs/`에 저장된다.
+   - 다시 실패했거나 종료 코드가 2가 아닌 실패: `node "<스크립트>" cleanup --workdir "<workdir>"`로 임시 폴더를 지우고, 표준 오류의 문구를 전하고 멈춘다. 종료 코드 4는 로그 문서를 저장하지 않았다는 뜻이다. 문구가 Git이 경로를 무시하지 않는다고 하면, 문구에 든 경로에 따라 다르게 알린다.
+     - 경로가 `evals/private/luculent/logs`로 끝나면: `git config --global luculent.privateRepo`가 가리키는 저장소의 `.gitignore`에 `evals/private/`를 넣거나 그 설정을 지우면 된다. 설정을 지우면 로그 문서는 Claude Code 설정 폴더의 `luculent/logs/`에 저장된다.
+     - 그 밖의 경로면: 기본 저장 위치인 Claude Code 설정 폴더의 `luculent/logs/`가 Git 작업 폴더 안에 있는 것이다(예: 설정 폴더를 Git으로 관리하는 경우). 그 저장소의 `.gitignore`에 이 폴더를 넣으면 된다.
 5. `finish`의 출력은 `{"log", "answers", "violations", "notFound", "unjudged", "finalLanguages", "hookFailures", "noLuculentRecords"}` 모양이다. 사용자에게 다음을 알린다.
    - 로그 문서의 전체 경로, 답변 수, 지침을 어긴 곳의 수, 판정 에이전트가 낸 문장 가운데 답변에서 찾지 못한 것의 수, 최종 답변 언어(한국어·영어·분류 안 됨 각각의 수). `unjudged`가 0이 아니면 판정 결과가 없는 답변 수도 알린다.
    - `noLuculentRecords`가 `true`이면 이 세션에는 Luculent 지침 전달 기록이 없다고 알린다. 지침을 끈 경우(`LUCULENT_DISABLE_GUIDE=1`), 플러그인이 꺼진 경우, Luculent를 설치하기 전의 세션이 여기에 든다.
