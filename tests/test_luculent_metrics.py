@@ -1,9 +1,21 @@
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 
 from evals.luculent_metrics import instant, language, measure
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "evals/fixtures/luculent-language.json"
+NODE_LANGUAGE = ROOT / "plugins/luculent/skills/luculent/scripts/lib/language.cjs"
+NODE_CODE = """
+const { language } = require(process.argv[1]);
+const cases = JSON.parse(require('node:fs').readFileSync(process.argv[2], 'utf8'));
+process.stdout.write(JSON.stringify(cases.map((c) => language(c.text, c.minimum))));
+"""
 
 
 class MetricsTest(unittest.TestCase):
@@ -11,6 +23,19 @@ class MetricsTest(unittest.TestCase):
         self.assertIsNone(language("a" * 39))
         self.assertEqual(language("`" + "a" * 90 + "`" + "나" * 6 + "b" * 34), "ko")
         self.assertEqual(language("나" * 5 + "b" * 35), "en")
+
+    def test_language_matches_shared_fixture(self):
+        for case in json.loads(FIXTURE.read_text(encoding="utf-8")):
+            with self.subTest(text=case["text"][:20]):
+                self.assertEqual(language(case["text"], case["minimum"]), case["expected"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
+    def test_node_language_matches_shared_fixture(self):
+        cases = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        run = subprocess.run(["node", "-e", NODE_CODE, str(NODE_LANGUAGE), str(FIXTURE)],
+                             capture_output=True, encoding="utf-8", timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout), [c["expected"] for c in cases])
 
     def test_turns_dates_and_followups(self):
         now = "2026-12-09T02:00:00Z"

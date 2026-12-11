@@ -1,0 +1,62 @@
+[
+  {
+    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "minimum": 40,
+    "expected": null
+  },
+  {
+    "text": "`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`나나나나나나bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "minimum": 40,
+    "expected": "ko"
+  },
+  {
+    "text": "나나나나나bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "minimum": 40,
+    "expected": "en"
+  },
+  {
+    "text": "나나나나나나bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "minimum": 40,
+    "expected": "ko"
+  },
+  {
+    "text": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 나나나나나bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "minimum": 40,
+    "expected": "en"
+  },
+  {
+    "text": "```\ncode code code code code code code code code code code code code code code code code code code code code code code code code code code code code code \n```\n가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+    "minimum": 40,
+    "expected": "ko"
+  },
+  {
+    "text": "<task-notification id=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\">가가가가가가가가가가bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "minimum": 40,
+    "expected": "ko"
+  },
+  {
+    "text": "<b>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</b>",
+    "minimum": 40,
+    "expected": "en"
+  },
+  {
+    "text": "가가가가가가가가가가",
+    "minimum": 10,
+    "expected": "ko"
+  },
+  {
+    "text": "abc 가나",
+    "minimum": 10,
+    "expected": null
+  },
+  {
+    "text": "한국어 문장과 English words를 섞어 쓴 진행 알림입니다. 파일을 읽었습니다.",
+    "minimum": 40,
+    "expected": null
+  },
+  {
+    "text": "This is an English progress note that mentions 한국어 once.",
+    "minimum": 40,
+    "expected": "en"
+  }
+]
