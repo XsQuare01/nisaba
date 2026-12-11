@@ -6,7 +6,7 @@ const path = require('node:path');
 const { loadVersions, installedGuide, guideItems } = require('./lib/guide.cjs');
 const { extractSession, readSubagents } = require('./lib/session.cjs');
 const { parseVerdicts, checkVerdicts, renderLog } = require('./lib/render.cjs');
-const { resolveLogDir, fileBase, saveLog } = require('./lib/store.cjs');
+const { resolveLogDir, fileBase, checkLogDir, saveLog } = require('./lib/store.cjs');
 const { Stop } = require('./lib/stop.cjs');
 
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -89,6 +89,8 @@ function prepare(opts) {
   const installed = installedGuide(PLUGIN_ROOT);
   const extract = extractSession(file, { versions, cutAtLastLuculent: current });
   const subagents = readSubagents(file.replace(/\.jsonl$/i, '') + path.sep + 'subagents', extract.cutoffAt, versions);
+  // finish checks again: the setting or .gitignore can change while the judges run.
+  checkLogDir(resolveLogDir(configDir()), fileBase(extract.startedAt, extract.firstQuestion));
 
   const workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'luculent-'));
   try {

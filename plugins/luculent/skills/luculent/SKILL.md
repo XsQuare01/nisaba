@@ -23,7 +23,7 @@ disable-model-invocation: true
    node "${CLAUDE_PLUGIN_ROOT}/skills/luculent/scripts/luculent.cjs" prepare --session "${CLAUDE_SESSION_ID}"
    ```
 
-   인자가 있으면 `--session "${CLAUDE_SESSION_ID}"` 대신 `--file "<인자로 받은 경로>"`를 쓴다. 종료 코드가 3이면 이 명령은 Claude Code 세션에서만 쓸 수 있다고 알리고 멈춘다. 다른 실패면 표준 오류의 문구를 그대로 전하고 멈춘다. 성공하면 출력은 `{"workdir": "<작업 폴더>", "answers": <답변 수>, "batches": [{"batch": "<묶음 파일>", "criteria": "<판정 기준 파일>", "result": "<판정 결과 파일>"}]}` 모양이다.
+   인자가 있으면 `--session "${CLAUDE_SESSION_ID}"` 대신 `--file "<인자로 받은 경로>"`를 쓴다. 종료 코드가 3이면 이 명령은 Claude Code 세션에서만 쓸 수 있다고 알리고 멈춘다. 종료 코드가 4이면 로그 문서를 저장할 수 없어 판정 전에 멈춘 것이다. 작업 폴더는 만들어지지 않았다. 표준 오류의 문구를 전하고, 4번에 적은 종료 코드 4의 해결 방법을 알린다. 다른 실패면 표준 오류의 문구를 그대로 전하고 멈춘다. 성공하면 출력은 `{"workdir": "<작업 폴더>", "answers": <답변 수>, "batches": [{"batch": "<묶음 파일>", "criteria": "<판정 기준 파일>", "result": "<판정 결과 파일>"}]}` 모양이다.
 3. `batches`가 비어 있으면 4번으로 간다. 아니면 묶음마다 Agent 도구를 `subagent_type: "luculent:guide-checker"`로 하나씩 실행한다. 모든 묶음을 한 메시지에서 동시에 실행한다. 프롬프트에는 두 줄만 쓴다.
 
    ```

@@ -59,7 +59,8 @@ function existingAncestor(dir) {
   return { base: fs.realpathSync(current), missing };
 }
 
-function saveLog(dir, base, text) {
+// Where the log would go, and a check that Git ignores a file there. Throws when it would not.
+function locate(dir, base) {
   const { base: existing, missing } = existingAncestor(dir);
   const target = path.join(existing, ...missing);
   const top = git(['-C', existing, 'rev-parse', '--show-toplevel']);
@@ -68,6 +69,16 @@ function saveLog(dir, base, text) {
   const ignored = (file) => !repo || git(['-C', repo, 'check-ignore', '-q', '--', path.relative(repo, file)]).status === 0;
   // Check before creating any folder, so a refused save leaves nothing behind.
   if (!ignored(path.join(target, `${base}.md`))) throw refuse;
+  return { existing, missing, target, ignored, refuse };
+}
+
+// prepare calls this so a refused save stops the run before any judging is paid for.
+function checkLogDir(dir, base) {
+  locate(dir, base);
+}
+
+function saveLog(dir, base, text) {
+  const { existing, missing, target, ignored, refuse } = locate(dir, base);
 
   let made = existing;
   for (const part of missing) {
@@ -92,4 +103,4 @@ function saveLog(dir, base, text) {
   throw new Stop('로그 문서를 저장하지 않았습니다. 같은 이름의 파일이 너무 많습니다.', 4);
 }
 
-module.exports = { resolveLogDir, fileBase, saveLog };
+module.exports = { resolveLogDir, fileBase, checkLogDir, saveLog };

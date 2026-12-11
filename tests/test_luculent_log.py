@@ -384,11 +384,23 @@ class CliTest(unittest.TestCase):
                                 capture_output=True, encoding="utf-8", env=self.env).stdout
         self.assertIn("!! evals/", status)
 
-    def test_finish_refuses_a_folder_git_does_not_ignore(self):
+    def test_prepare_refuses_before_judging_when_git_does_not_ignore_the_folder(self):
         repo = self.private_repo(ignore="")
+        _, path = self.session_file(Session().user("질문").answer("답입니다."))
+        before = set(Path(tempfile.gettempdir()).glob("luculent-*"))
+        run = self.run_raw("prepare", "--file", path)
+        self.assertEqual(run.returncode, 4)
+        self.assertIn("로그 문서를 저장하지 않았습니다", run.stderr)
+        self.assertEqual(run.stdout, "")
+        self.assertFalse((repo / "evals").exists())
+        self.assertEqual(set(Path(tempfile.gettempdir()).glob("luculent-*")), before)
+
+    def test_finish_refuses_a_folder_git_stopped_ignoring_after_prepare(self):
+        repo = self.private_repo()
         _, path = self.session_file(Session().user("질문").answer("답입니다."))
         out = self.run_ok("prepare", "--file", path)
         self.write_results(out, "[]")
+        (repo / ".gitignore").write_text("", encoding="utf-8")
         run = self.run_raw("finish", "--workdir", out["workdir"])
         self.assertEqual(run.returncode, 4)
         self.assertIn("로그 문서를 저장하지 않았습니다", run.stderr)
@@ -397,15 +409,13 @@ class CliTest(unittest.TestCase):
         self.run_ok("cleanup", "--workdir", out["workdir"])
         self.assertFalse(Path(out["workdir"]).exists())
 
-    def test_finish_refuses_a_private_repo_that_is_not_a_repository_top(self):
+    def test_prepare_refuses_a_private_repo_that_is_not_a_repository_top(self):
         folder = self.tmp / "그냥 폴더"
         folder.mkdir()
         subprocess.run(["git", "config", "--file", str(self.gitconfig), "luculent.privateRepo", str(folder)],
                        check=True, env=self.env)
         _, path = self.session_file(Session().user("질문").answer("답입니다."))
-        out = self.run_ok("prepare", "--file", path)
-        self.write_results(out, "[]")
-        run = self.run_raw("finish", "--workdir", out["workdir"])
+        run = self.run_raw("prepare", "--file", path)
         self.assertEqual(run.returncode, 4)
         self.assertIn("luculent.privateRepo", run.stderr)
 
