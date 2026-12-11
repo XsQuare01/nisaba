@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from test_layout import frontmatter
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "luculent"
@@ -157,6 +159,20 @@ class LuculentPluginTest(unittest.TestCase):
                     else:
                         expected = guide.split("\n\n")[1] if event == "UserPromptSubmit" else guide
                         self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"], expected)
+
+    def test_luculent_skill_runs_only_when_called_and_uses_the_checker_agent(self):
+        skill = (PLUGIN / "skills/luculent/SKILL.md").read_text(encoding="utf-8")
+        fm = frontmatter(skill)
+        self.assertEqual(fm["name"], "luculent")
+        self.assertEqual(fm["disable-model-invocation"], "true")
+        self.assertEqual(fm["argument-hint"], '"[세션 기록 파일 경로]"')
+        for needle in ("node --version", '--session "${CLAUDE_SESSION_ID}"', "$ARGUMENTS",
+                       '"${CLAUDE_PLUGIN_ROOT}/skills/luculent/scripts/luculent.cjs" prepare',
+                       'subagent_type: "luculent:guide-checker"', "finish --workdir", "cleanup --workdir",
+                       "Claude Code 세션에서만"):
+            self.assertIn(needle, skill)
+        agent = frontmatter((PLUGIN / "agents/guide-checker.md").read_text(encoding="utf-8"))
+        self.assertEqual((agent["name"], agent["tools"], agent["omitClaudeMd"]), ("guide-checker", "Read", "true"))
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
