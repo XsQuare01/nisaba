@@ -5,18 +5,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { loadVersions, installedGuide, guideItems } = require('./lib/guide.cjs');
 const { extractSession, readSubagents } = require('./lib/session.cjs');
+const { parseVerdicts, checkVerdicts, renderLog } = require('./lib/render.cjs');
+const { resolveLogDir, fileBase, saveLog } = require('./lib/store.cjs');
+const { Stop } = require('./lib/stop.cjs');
 
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..', '..');
 const USAGE = '사용법: luculent.cjs prepare (--session <세션 번호> | --file <세션 기록 경로>) | finish --workdir <폴더> | cleanup --workdir <폴더>';
 const DEFAULT_BATCH_CHARS = 60000;
 const INPUT_CHARS = 4000;
 
-class Stop extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.exitCode = exitCode;
-  }
-}
 
 function options(args) {
   const out = {};
@@ -94,6 +91,15 @@ function prepare(opts) {
   const subagents = readSubagents(file.replace(/\.jsonl$/i, '') + path.sep + 'subagents', extract.cutoffAt, versions);
 
   const workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'luculent-'));
+  try {
+    return writeBatches(workdir, extract, subagents, installed, limit, current);
+  } catch (error) {
+    fs.rmSync(workdir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function writeBatches(workdir, extract, subagents, installed, limit, current) {
   const criteria = [];
   const batches = [];
   const criterionOf = (guide) => {
@@ -135,7 +141,7 @@ function prepare(opts) {
   const state = {
     current, extract, subagents, installedGuide: installed,
     criteria: criteria.map((c) => ({ file: path.basename(c.file), guide: c.guide })),
-    batches: listed.map((b) => ({ result: path.basename(b.result), answers: b.answers })),
+    batches: batches.map((b, i) => ({ criteria: b.criteria, result: path.basename(listed[i].result), answers: b.answers })),
   };
   writePrivate(path.join(workdir, 'state.json'), JSON.stringify(state));
   return {
@@ -145,7 +151,63 @@ function prepare(opts) {
   };
 }
 
-const COMMANDS = { prepare };
+// Only a folder prepare made: directly under the OS temp folder, named luculent-*.
+function ownWorkdir(value) {
+  if (!value) throw new Stop(USAGE);
+  const dir = path.resolve(value);
+  let real;
+  try {
+    real = fs.realpathSync(dir);
+  } catch {
+    throw new Stop('작업 폴더를 찾지 못했습니다.');
+  }
+  const temp = fs.realpathSync(os.tmpdir());
+  if (path.dirname(real) !== temp || !path.basename(real).startsWith('luculent-') || !fs.statSync(real).isDirectory()) {
+    throw new Stop('/luculent가 만든 작업 폴더가 아니어서 건드리지 않았습니다.');
+  }
+  return real;
+}
+
+function finish(opts) {
+  const workdir = ownWorkdir(opts.workdir);
+  let state;
+  try {
+    state = JSON.parse(fs.readFileSync(path.join(workdir, 'state.json'), 'utf8'));
+  } catch {
+    throw new Stop('작업 폴더의 state.json을 읽지 못했습니다. /luculent를 다시 실행하세요.');
+  }
+  const byNumber = new Map(state.extract.answers.map((a) => [a.n, a]));
+  const checked = {};
+  state.batches.forEach((batch, i) => {
+    let verdicts = null;
+    try {
+      verdicts = parseVerdicts(fs.readFileSync(path.join(workdir, batch.result), 'utf8'));
+    } catch {
+      verdicts = null;
+    }
+    if (!verdicts) throw new Stop(`판정 결과 ${i + 1}번을 읽지 못했습니다(${batch.result}).`, 2);
+    const answers = batch.answers.map((n) => byNumber.get(n));
+    Object.assign(checked, checkVerdicts(verdicts, answers, state.criteria[batch.criteria].guide));
+  });
+  const { text, summary } = renderLog(state, checked);
+  let log;
+  try {
+    log = saveLog(resolveLogDir(configDir()), fileBase(state.extract.startedAt, state.extract.firstQuestion), text);
+  } catch (error) {
+    if (error instanceof Stop) throw error;
+    throw new Stop(`로그 문서를 저장하지 못했습니다(${error.code ?? error.name}).`, 4);
+  }
+  fs.rmSync(workdir, { recursive: true, force: true });
+  return { log, ...summary };
+}
+
+function cleanup(opts) {
+  const workdir = ownWorkdir(opts.workdir);
+  fs.rmSync(workdir, { recursive: true, force: true });
+  return { removed: workdir };
+}
+
+const COMMANDS = { prepare, finish, cleanup };
 
 function main(argv) {
   const [name, ...rest] = argv;
@@ -168,4 +230,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { Stop, options, configDir, main, COMMANDS, PLUGIN_ROOT };
+module.exports = { options, configDir, main, COMMANDS, PLUGIN_ROOT };

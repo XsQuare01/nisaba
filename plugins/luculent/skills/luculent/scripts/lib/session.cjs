@@ -65,7 +65,7 @@ function userInput(row) {
     const args = (text.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1] ?? '').trim();
     return { kind: KIND.command, label: command[1].trim(), text: `${command[1].trim()} ${args}`.trim() };
   }
-  if (text.startsWith('<task-notification>')) return { kind: KIND.task, label: '', text };
+  if (text.startsWith('<task-notification>')) return { kind: KIND.task, label: 'task-notification', text };
   const tag = text.match(/^<([A-Za-z][\w-]*)/);
   if (!tag || text.startsWith('<pasted_content')) return { kind: KIND.question, label: '', text };
   if (OUTPUT_TAGS.has(tag[1])) return null;
@@ -74,7 +74,7 @@ function userInput(row) {
 
 function queuedInput(attachment) {
   const text = blocksText(attachment.prompt).trim();
-  if (attachment.commandMode === 'task-notification') return { kind: KIND.task, label: '', text };
+  if (attachment.commandMode === 'task-notification') return { kind: KIND.task, label: 'task-notification', text };
   if (attachment.origin?.kind === 'peer') return { kind: KIND.peer, label: '', text };
   return { kind: KIND.queued, label: '', text };
 }
