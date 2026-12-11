@@ -263,5 +263,75 @@ class ExtractTest(unittest.TestCase):
         self.assertIsNone(ex["inputs"][0]["guide"])
 
 
+@unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.config = self.tmp / "설정 폴더"
+        self.gitconfig = self.tmp / "gitconfig"
+        self.gitconfig.write_text("", encoding="utf-8")
+        self.env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.config), "GIT_CONFIG_GLOBAL": str(self.gitconfig)}
+
+    def run_raw(self, *args):
+        return subprocess.run(["node", str(CLI), *map(str, args)], capture_output=True, encoding="utf-8",
+                              env=self.env, timeout=30)
+
+    def run_ok(self, *args):
+        run = self.run_raw(*args)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        out = json.loads(run.stdout)
+        if "workdir" in out:
+            self.addCleanup(shutil.rmtree, out["workdir"], True)
+        return out
+
+    def session_file(self, session, sid=None):
+        sid = sid or str(uuid.uuid4())
+        return sid, session.write(self.config / "projects" / "C--proj" / f"{sid}.jsonl")
+
+    def test_prepare_finds_the_session_and_cuts_luculent(self):
+        sid, _ = self.session_file(full_session())
+        out = self.run_ok("prepare", "--session", sid)
+        self.assertEqual(out["answers"], 6)
+        workdir = Path(out["workdir"])
+        self.assertTrue(workdir.name.startswith("luculent-"))
+        self.assertEqual(workdir.parent.resolve(), Path(tempfile.gettempdir()).resolve())
+        batches = "".join(Path(b["batch"]).read_text(encoding="utf-8") for b in out["batches"])
+        self.assertIn("=== 답변 1 시작 · 입력 종류: 질문 ===", batches)
+        self.assertNotIn("로그를 만듭니다", batches)
+        self.assertNotIn(sid, batches)
+        self.assertEqual(len({b["criteria"] for b in out["batches"]}), 2)
+        criteria = Path(out["batches"][-1]["criteria"]).read_text(encoding="utf-8")
+        self.assertIn("- 예전 항목 하나다", criteria)
+        self.assertIn(OLD_GUIDE, criteria)
+        self.assertEqual([Path(b["result"]).parent for b in out["batches"]], [workdir] * len(out["batches"]))
+
+    def test_prepare_splits_batches_by_size_and_clips_long_inputs(self):
+        s = full_session()
+        s.user("가" * 5000).answer("긴 입력에 대한 답입니다.")
+        _, path = self.session_file(s)
+        out = self.run_ok("prepare", "--file", path, "--batch-chars", "50")
+        self.assertEqual(len(out["batches"]), out["answers"])
+        self.assertEqual(out["answers"], 8)
+        last = Path(out["batches"][-1]["batch"]).read_text(encoding="utf-8")
+        self.assertIn("…(뒤 1000자 생략)", last)
+
+    def test_prepare_without_a_claude_code_session(self):
+        for sid in ("00000000-0000-0000-0000-000000000000", "${CLAUDE_SESSION_ID}", "../x"):
+            with self.subTest(sid=sid):
+                run = self.run_raw("prepare", "--session", sid)
+                self.assertEqual(run.returncode, 3)
+                self.assertIn("Claude Code 세션에서만", run.stderr)
+        run = self.run_raw("prepare", "--file", self.tmp / "없는 파일.jsonl")
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("세션 기록 파일을 찾지 못했습니다", run.stderr)
+
+    def test_prepare_session_with_no_answers(self):
+        sid, _ = self.session_file(Session().command("/luculent:luculent"))
+        out = self.run_ok("prepare", "--session", sid)
+        self.assertEqual((out["answers"], out["batches"]), (0, []))
+
+
 if __name__ == "__main__":
     unittest.main()
