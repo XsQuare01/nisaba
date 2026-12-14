@@ -136,6 +136,13 @@ class LuculentPluginTest(unittest.TestCase):
                 result = run(json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "질문"}))
                 message = json.loads(result.stdout)["systemMessage"]
                 self.assertTrue(message.startswith("Luculent: 작성 지침 파일의 형식이 달라"), message)
+            # Only the per-prompt reminder needs the opening paragraph; the full guide still goes out.
+            for event in ("SessionStart", "SubagentStart"):
+                with self.subTest(event=event, guide="one paragraph"):
+                    result = run(json.dumps({"hook_event_name": event}))
+                    self.assertEqual((result.returncode, result.stderr), (0, ""))
+                    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+                    self.assertEqual(context, "# 제목만 있는 지침")
 
     @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
     def test_guide_is_silent_for_cold_reader_and_when_turned_off(self):

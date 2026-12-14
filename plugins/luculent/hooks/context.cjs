@@ -28,7 +28,8 @@ try {
   guide = readFileSync(join(__dirname, '..', 'writing-guide.ko.md'), 'utf8').trim();
   // The opening paragraph is also the short reminder for later user turns.
   firstParagraph = guide.split(/\r?\n\s*\r?\n/)[1];
-  if (!firstParagraph) failure = { what: '작성 지침 파일의 형식이 달라', code: '형식' };
+  // Only the reminder needs it; the other events still send the full guide.
+  if (!firstParagraph && event === 'UserPromptSubmit') failure = { what: '작성 지침 파일의 형식이 달라', code: '형식' };
 } catch (error) {
   failure = { what: '작성 지침 파일을 읽지 못해', code: codeOf(error) };
 }
