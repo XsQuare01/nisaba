@@ -42,9 +42,9 @@ Claude Code에서 Nisaba를 사용자 범위에 설치하면 Luculent 작성 지
 
 에이전트는 답변을 생성하기 전에 지침을 받는다. 개별 문장의 품질은 모델과 작업에 따라 달라질 수 있다. [Claude Code 훅 문서](https://code.claude.com/docs/en/hooks) · [Codex 훅 문서](https://learn.chatgpt.com/docs/hooks)
 
-## 답변별 지침 점검 로그
+## 직전 답변 교정
 
-Claude Code 대화창에 `/luculent`를 입력하면, 지금 세션의 답변마다 Luculent 훅이 지침을 보냈는지, Claude가 실행한 스킬과 에이전트, 답변의 언어, 최종 답변이 지침을 어긴 문장을 정리한 로그 문서를 이 PC에 저장한다. 다른 세션은 `/luculent <세션 기록 파일 경로>`로 점검한다. 로그 문서에는 대화 원문이 들어가므로 다른 곳에 올리지 않는다. 저장 위치, 판정의 한계, 지침이 전달되지 않을 때의 오류 문구와 해결 방법은 [Luculent 사용 안내](../../docs/skills/luculent.md#답변별-지침-점검-로그luculent)에 있다.
+Claude Code 대화창에 `/luculent`를 입력하면, 판정 에이전트가 직전 답변에서 작성 지침을 어긴 문장을 찾아 고치고, Claude가 고친 답변을 보인다. 고친 곳마다 원래 문장, 고친 문장, 어긴 지침은 이 PC에 로그 문서로 저장된다. 어긴 곳이 없으면 고치지 않고 로그 문서도 저장하지 않는다. 로그 문서에는 대화 원문이 들어가므로 다른 곳에 올리지 않는다. 저장 위치, 판정의 한계, 지침이 전달되지 않을 때의 오류 문구와 해결 방법은 [Luculent 사용 안내](../../docs/skills/luculent.md#직전-답변-교정luculent)에 있다.
 
 ## 답변에 대한 피드백 보내기
 
