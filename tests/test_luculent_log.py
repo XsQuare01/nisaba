@@ -214,24 +214,23 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual([i["record"] for i in ex["inputs"]], ["p1", None, None, "p1", None, "fail", "p1"])
         self.assertEqual(ex["inputs"][5]["recordMessage"], FAILURE)
         self.assertEqual([a["input"] for a in ex["answers"]], [0, 1, 2, 3, 5, 6])
-        a1 = ex["answers"][0]
-        self.assertEqual((a1["skills"], a1["agents"]), ({"nisaba:cold-read": 1}, {"nisaba:cold-reader": 1}))
-        self.assertEqual((a1["progress"], a1["finalLanguage"]), ({"ko": 0, "en": 1, "none": 0}, "ko"))
+        self.assertEqual(ex["answers"][0]["final"],
+                         "세션 기록에서 지침 전달 기록을 찾아 답변마다 정리했습니다. 확인한 범위는 지금 열려 있는 이 세션 하나뿐입니다.")
         self.assertEqual(ex["answers"][2]["final"], "알림에 대한 답입니다.")
         self.assertEqual(ex["inputs"][0]["guide"], GUIDE)
         self.assertEqual(ex["inputs"][5]["guide"], OLD_GUIDE)
         self.assertEqual(ex["inputs"][0]["lastStart"]["kind"], "full")
-        self.assertEqual((ex["unattachedRecords"], ex["multiRecordInputs"], ex["malformedLines"]), (1, 1, 1))
-        self.assertEqual(ex["commands"], {"/clear": 1, "/react-code-review-plugin:code-review-full": 1})
-        self.assertEqual((ex["skills"], ex["agents"]), ({"nisaba:cold-read": 1}, {"nisaba:cold-reader": 1}))
-        self.assertEqual(ex["sessionStart"], {"full": 2, "fail": 0})
         self.assertEqual(ex["hookFailures"], [{"event": "UserPromptSubmit", "message": FAILURE}])
-        self.assertEqual(ex["firstQuestion"], "첫 질문입니다")
         self.assertTrue(ex["hasLuculentRecords"])
         self.assertIsNotNone(ex["cutoffAt"])
         self.assertTrue(all("로그를 만듭니다" not in a["final"] for a in ex["answers"]))
+        for removed in ("skills", "agents", "commands", "sessionStart", "firstQuestion", "malformedLines",
+                        "unattachedRecords", "multiRecordInputs"):
+            self.assertNotIn(removed, ex)
+        self.assertEqual(set(ex["answers"][0]), {"n", "input", "final"})
         whole = extract(path, cut=False)
         self.assertEqual(len(whole["answers"]), 7)
+        self.assertEqual(whole["inputs"][whole["answers"][-1]["input"]]["label"], "/luculent:luculent")
         self.assertIsNone(whole["cutoffAt"])
 
     def test_subagent_records_are_counted_separately(self):
@@ -240,7 +239,6 @@ class ExtractTest(unittest.TestCase):
         cutoff = parent.clock + timedelta(minutes=30)
         early = Session(start=parent.clock)
         early.context("SubagentStart", GUIDE)
-        early.assistant(tool("Skill", skill="x:y"))
         early.attach("hook_non_blocking_error", command=COMMAND, hookEvent="SubagentStart",
                      stderr="Luculent: 작성 지침 파일을 읽지 못해 하위 에이전트에 지침을 보내지 못했습니다(ENOENT).\nstack")
         early.write(self.tmp / "subagents" / "agent-a.jsonl")
@@ -248,11 +246,11 @@ class ExtractTest(unittest.TestCase):
         late.context("SubagentStart", GUIDE)
         late.write(self.tmp / "subagents" / "agent-late.jsonl")
         (self.tmp / "subagents" / "agent-a.meta.json").write_text("{}", encoding="utf-8")
-        result = call("session.cjs", "readSubagents", str(self.tmp / "subagents"),
+        result = call("session.cjs", "subagentFailures", str(self.tmp / "subagents"),
                       int(cutoff.timestamp() * 1000), known())
-        self.assertEqual(result, {
-            "full": 1, "fail": 1, "skills": {"x:y": 1}, "agents": {},
-            "failures": [{"message": "Luculent: 작성 지침 파일을 읽지 못해 하위 에이전트에 지침을 보내지 못했습니다(ENOENT)."}]})
+        self.assertEqual(result, [
+            {"message": "Luculent: 작성 지침 파일을 읽지 못해 하위 에이전트에 지침을 보내지 못했습니다(ENOENT)."}])
+        self.assertEqual(call("session.cjs", "subagentFailures", str(self.tmp / "없는 폴더"), None, known()), [])
 
     def test_session_without_luculent_records(self):
         path = Session().user("질문").answer("답입니다.").write(self.tmp / "plain.jsonl")
@@ -261,6 +259,14 @@ class ExtractTest(unittest.TestCase):
         self.assertIsNone(ex["inputs"][0]["record"])
         self.assertIsNone(ex["inputs"][0]["lastStart"])
         self.assertIsNone(ex["inputs"][0]["guide"])
+
+
+RULE = "개념, 작업, 검토 결과에 임의로 이름이나 줄임말을 붙이지 않는다"
+NAMING = {"item": "버튼은 화면에 표시된 이름으로", "rule": RULE, "reason": "답변이 지은 이름을 썼다."}
+
+
+def fix(quote, new, *violations):
+    return {"quote": quote, "fix": new, "violations": list(violations) or [NAMING]}
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
@@ -282,7 +288,7 @@ class CliTest(unittest.TestCase):
         run = self.run_raw(*args)
         self.assertEqual(run.returncode, 0, run.stderr)
         out = json.loads(run.stdout)
-        if "workdir" in out:
+        if out.get("workdir"):
             self.addCleanup(shutil.rmtree, out["workdir"], True)
         return out
 
@@ -290,32 +296,45 @@ class CliTest(unittest.TestCase):
         sid = sid or str(uuid.uuid4())
         return sid, session.write(self.config / "projects" / "C--proj" / f"{sid}.jsonl")
 
-    def test_prepare_finds_the_session_and_cuts_luculent(self):
+    def write_result(self, out, value):
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        Path(out["result"]).write_text(text, encoding="utf-8")
+
+    def corrected(self, session, result):
+        """prepare, write the judge's result, finish; returns the finish output."""
+        _, path = self.session_file(session)
+        out = self.run_ok("prepare", "--file", path)
+        self.write_result(out, result)
+        return self.run_ok("finish", "--workdir", out["workdir"])
+
+    def temp_folders(self):
+        return set(Path(tempfile.gettempdir()).glob("luculent-*"))
+
+    def test_prepare_targets_the_last_answer_before_luculent(self):
         sid, _ = self.session_file(full_session())
         out = self.run_ok("prepare", "--session", sid)
-        self.assertEqual(out["answers"], 6)
         workdir = Path(out["workdir"])
         self.assertTrue(workdir.name.startswith("luculent-"))
         self.assertEqual(workdir.parent.resolve(), Path(tempfile.gettempdir()).resolve())
-        batches = "".join(Path(b["batch"]).read_text(encoding="utf-8") for b in out["batches"])
-        self.assertIn("=== 답변 1 시작 · 입력 종류: 질문 ===", batches)
-        self.assertNotIn("로그를 만듭니다", batches)
-        self.assertNotIn(sid, batches)
-        self.assertEqual(len({b["criteria"] for b in out["batches"]}), 2)
-        criteria = Path(out["batches"][-1]["criteria"]).read_text(encoding="utf-8")
+        self.assertEqual({Path(out[k]).parent for k in ("answer", "criteria", "result")}, {workdir})
+        answer = Path(out["answer"]).read_text(encoding="utf-8")
+        self.assertIn("=== 입력 · 종류: 작업 중 보낸 메시지 ===\n같은 메시지\n=== 최종 답변 ===\n같은 메시지에 대한 답입니다.", answer)
+        for earlier in ("첫 질문입니다", "리뷰 결과입니다", "로그를 만듭니다", sid):
+            self.assertNotIn(earlier, answer)
+        criteria = Path(out["criteria"]).read_text(encoding="utf-8")
         self.assertIn("- 예전 항목 하나다", criteria)
         self.assertIn(OLD_GUIDE, criteria)
-        self.assertEqual([Path(b["result"]).parent for b in out["batches"]], [workdir] * len(out["batches"]))
+        self.assertEqual(out["hookFailures"], [{"message": FAILURE, "count": 1}])
+        self.assertFalse(out["noLuculentRecords"])
 
-    def test_prepare_splits_batches_by_size_and_clips_long_inputs(self):
-        s = full_session()
-        s.user("가" * 5000).answer("긴 입력에 대한 답입니다.")
+    def test_prepare_skips_the_answer_to_luculent_and_clips_long_inputs(self):
+        s = Session().user("가" * 5000).answer("긴 입력에 대한 답입니다.")
+        s.command("/luculent").answer("고친 답변입니다.")
         _, path = self.session_file(s)
-        out = self.run_ok("prepare", "--file", path, "--batch-chars", "50")
-        self.assertEqual(len(out["batches"]), out["answers"])
-        self.assertEqual(out["answers"], 8)
-        last = Path(out["batches"][-1]["batch"]).read_text(encoding="utf-8")
-        self.assertIn("…(뒤 1000자 생략)", last)
+        out = self.run_ok("prepare", "--file", path)
+        answer = Path(out["answer"]).read_text(encoding="utf-8")
+        self.assertIn("…(뒤 1000자 생략)\n=== 최종 답변 ===\n긴 입력에 대한 답입니다.", answer)
+        self.assertNotIn("고친 답변입니다", answer)
 
     def test_prepare_without_a_claude_code_session(self):
         for sid in ("00000000-0000-0000-0000-000000000000", "${CLAUDE_SESSION_ID}", "../x"):
@@ -327,10 +346,12 @@ class CliTest(unittest.TestCase):
         self.assertEqual(run.returncode, 1)
         self.assertIn("세션 기록 파일을 찾지 못했습니다", run.stderr)
 
-    def test_prepare_session_with_no_answers(self):
+    def test_prepare_with_no_answer_to_correct(self):
+        before = self.temp_folders()
         sid, _ = self.session_file(Session().command("/luculent:luculent"))
         out = self.run_ok("prepare", "--session", sid)
-        self.assertEqual((out["answers"], out["batches"]), (0, []))
+        self.assertEqual(out, {"workdir": None, "hookFailures": [], "noLuculentRecords": True})
+        self.assertEqual(self.temp_folders(), before)
 
     def private_repo(self, ignore="evals/private/\n"):
         repo = self.tmp / "비공개 저장소"
@@ -341,65 +362,97 @@ class CliTest(unittest.TestCase):
                        check=True, env=self.env)
         return repo
 
-    def write_results(self, out, verdicts):
-        for batch in out["batches"]:
-            Path(batch["result"]).write_text(verdicts, encoding="utf-8")
-
-    def test_finish_writes_the_log_and_checks_every_quote(self):
+    def test_finish_applies_the_fixes_and_logs_each_one(self):
         repo = self.private_repo()
-        final = "원인 1 표를 보면 됩니다. 아래 코드를 그대로 실행하세요.\n```py\nx = 1\n```\n</details>\n### 가짜 제목"
-        sid, path = self.session_file(Session().user("첫 질문입니다").answer(final).user("둘째 질문").answer("네."))
+        final = ("원인 1 표를 보면 됩니다.\n다음 단계로\n  넘어가세요. Run the tests now.\n"
+                 "```py\nx = 1\n```\n</details>\n### 가짜 제목")
+        sid, path = self.session_file(Session().user("첫 질문입니다").answer("첫 답입니다.")
+                                      .user("둘째 질문").answer(final))
         out = self.run_ok("prepare", "--file", path)
-        self.write_results(out, "```json\n" + json.dumps([
-            {"answer": 1, "violations": [
-                {"item": "버튼은 화면에 표시된 이름으로",
-                 "rule": "개념, 작업, 검토 결과에 임의로 이름이나 줄임말을 붙이지 않는다",
-                 "quote": "원인 1 표를 보면", "reason": "답변이 지은 이름을 썼다."},
-                {"item": "사용자가 물은 내용에 먼저 답한다", "rule": "사용자가 물은 내용에 먼저 답한다",
-                 "quote": "원인을 먼저 설명하면", "reason": "원인부터 썼다."},
-                {"item": "없는 항목", "rule": "없는 문장", "quote": "원인 1 표를 보면", "reason": "이유."}]},
-            {"answer": 2, "violations": []},
-            {"answer": 99, "violations": [{"item": "x", "rule": "x", "quote": "x", "reason": "x"}]}],
-            ensure_ascii=False) + "\n```")
+        unknown = {"item": "없는 항목", "rule": "없는 문장", "reason": "이유."}
+        self.write_result(out, "```json\n" + json.dumps([
+            fix("원인 1 표를 보면", "저장 실패 원인을 모은 표를 보면", NAMING, unknown),
+            fix("다음 단계로 넘어가세요.", "다음 단계인 테스트 실행으로 넘어가세요."),
+            fix("Run the tests now.", ""),
+            fix("원인을 먼저 설명하면", "x"),
+            fix("1 표를", "y"),
+            fix("됩니다.", "됩니다."),
+        ], ensure_ascii=False) + "\n```")
         done = self.run_ok("finish", "--workdir", out["workdir"])
+        self.assertEqual((done["fixes"], done["skipped"]), (2, 4))
+        self.assertEqual(Path(done["corrected"]).read_text(encoding="utf-8"),
+                         "저장 실패 원인을 모은 표를 보면 됩니다.\n다음 단계인 테스트 실행으로 넘어가세요. Run the tests now.\n"
+                         "```py\nx = 1\n```\n</details>\n### 가짜 제목")
         log = Path(done["log"])
         self.assertEqual(log.parent, (repo / "evals/private/luculent/logs").resolve())
-        self.assertRegex(log.name, r"^\d{4}-\d{2}-\d{2}-\d{4}-첫-질문입니다\.md$")
+        self.assertRegex(log.name, r"^\d{4}-\d{2}-\d{2}-\d{4}-둘째-질문\.md$")
         text = log.read_text(encoding="utf-8")
         self.assertNotIn(sid, str(log) + text)
-        self.assertIn("「버튼은 화면에 표시된 이름으로」 항목의 「개념, 작업, 검토 결과에 임의로 이름이나 줄임말을 붙이지 않는다」:"
-                      " 「원인 1 표를 보면」 — 답변이 지은 이름을 썼다.", text)
-        self.assertIn("원인을 먼저 설명하면 (답변에서 찾지 못함) — 원인부터 썼다.", text)
+        for line in ("- 고친 답변: 세션의 답변 2개 가운데 2번째",
+                     "- 고친 곳: 2곳",
+                     "- 원래 문장: 「원인 1 표를 보면」\n- 고친 문장: 「저장 실패 원인을 모은 표를 보면」\n"
+                     f"- 어긴 지침: 「버튼은 화면에 표시된 이름으로」 항목의 「{RULE}」 — 답변이 지은 이름을 썼다.\n"
+                     "- 어긴 지침: 항목을 알 수 없는 지적 — 이유.",
+                     "- 원래 문장: 「다음 단계로 넘어가세요.」",
+                     "### 적용하지 않은 고침 1 (고친 문장 없음)",
+                     "### 적용하지 않은 고침 2 (답변에서 찾지 못함)\n\n- 판정 에이전트가 낸 원래 문장: 원인을 먼저 설명하면\n",
+                     "(다른 고친 곳과 겹침)", "(고친 문장이 원래 문장과 같음)"):
+            self.assertIn(line, text)
         self.assertNotIn("「원인을 먼저 설명하면」", text)
-        self.assertIn("항목을 알 수 없는 지적: 「원인 1 표를 보면」 — 이유.", text)
-        self.assertIn("지침 점검: 어긴 곳 없음", text)
-        self.assertNotIn("### 99.", text)
-        self.assertEqual((done["answers"], done["violations"], done["notFound"]), (2, 2, 1))
         # The final answer's own fence, </details> and heading stay inside a longer fence.
         self.assertIn("\n````\n원인 1 표를", text)
-        self.assertEqual(text.count("\n### 2. "), 1)
-        self.assertLess(text.index("### 가짜 제목"), text.index("\n### 2. "))
+        self.assertLess(text.rindex("### 가짜 제목"), text.rindex("\n</details>"))
+        self.assertIn("<summary>고친 답변</summary>", text)
+        self.assertIn("<summary>원래 최종 답변</summary>", text)
+        self.assertTrue(Path(out["workdir"]).exists())
+        self.run_ok("cleanup", "--workdir", out["workdir"])
         self.assertFalse(Path(out["workdir"]).exists())
         status = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--ignored"],
                                 capture_output=True, encoding="utf-8", env=self.env).stdout
         self.assertIn("!! evals/", status)
 
+    def test_finish_saves_nothing_when_nothing_broke_the_guide(self):
+        session = Session().user("질문").answer("답입니다.")
+        _, path = self.session_file(session)
+        out = self.run_ok("prepare", "--file", path)
+        self.write_result(out, "[]")
+        done = self.run_ok("finish", "--workdir", out["workdir"])
+        self.assertEqual((done["log"], done["corrected"], done["fixes"], done["skipped"]), (None, None, 0, 0))
+        self.assertFalse(Path(out["workdir"]).exists())
+        self.assertFalse((self.config / "luculent").exists())
+
+    def test_finish_logs_fixes_it_could_not_apply(self):
+        _, path = self.session_file(Session().user("질문").answer("답입니다. 답입니다."))
+        out = self.run_ok("prepare", "--file", path)
+        self.write_result(out, [fix("없는 문장", "x"), fix("답입니다.", "답변입니다.")])
+        done = self.run_ok("finish", "--workdir", out["workdir"])
+        self.assertEqual((done["corrected"], done["fixes"], done["skipped"]), (None, 0, 2))
+        self.assertFalse(Path(out["workdir"]).exists())
+        text = Path(done["log"]).read_text(encoding="utf-8")
+        for line in ("- 고친 곳: 없음", "### 적용하지 않은 고침 1 (답변에서 찾지 못함)",
+                     "### 적용하지 않은 고침 2 (답변에 두 번 이상 나옴)",
+                     "Luculent 지침 전달 기록이 없다",
+                     "지금 설치된 지침(이 답변 전에 본 대화에 전달된 지침 전체가 없다)"):
+            self.assertIn(line, text)
+        self.assertNotIn("<summary>고친 답변</summary>", text)
+        self.assertTrue(done["noLuculentRecords"])
+
     def test_prepare_refuses_before_judging_when_git_does_not_ignore_the_folder(self):
         repo = self.private_repo(ignore="")
         _, path = self.session_file(Session().user("질문").answer("답입니다."))
-        before = set(Path(tempfile.gettempdir()).glob("luculent-*"))
+        before = self.temp_folders()
         run = self.run_raw("prepare", "--file", path)
         self.assertEqual(run.returncode, 4)
         self.assertIn("로그 문서를 저장하지 않았습니다", run.stderr)
         self.assertEqual(run.stdout, "")
         self.assertFalse((repo / "evals").exists())
-        self.assertEqual(set(Path(tempfile.gettempdir()).glob("luculent-*")), before)
+        self.assertEqual(self.temp_folders(), before)
 
     def test_finish_refuses_a_folder_git_stopped_ignoring_after_prepare(self):
         repo = self.private_repo()
         _, path = self.session_file(Session().user("질문").answer("답입니다."))
         out = self.run_ok("prepare", "--file", path)
-        self.write_results(out, "[]")
+        self.write_result(out, [fix("답입니다.", "답변입니다.")])
         (repo / ".gitignore").write_text("", encoding="utf-8")
         run = self.run_raw("finish", "--workdir", out["workdir"])
         self.assertEqual(run.returncode, 4)
@@ -420,66 +473,46 @@ class CliTest(unittest.TestCase):
         self.assertIn("luculent.privateRepo", run.stderr)
 
     def test_finish_uses_the_default_folder_and_numbers_same_names(self):
-        _, path = self.session_file(Session().user("같은 세션").answer("답입니다."))
-        logs = []
-        for _ in range(2):
-            out = self.run_ok("prepare", "--file", path)
-            self.write_results(out, '[{"answer": 1, "violations": []}]')
-            logs.append(Path(self.run_ok("finish", "--workdir", out["workdir"])["log"]))
+        session = Session().user("같은 질문").answer("답입니다.")
+        logs = [Path(self.corrected(session, [fix("답입니다.", "답변입니다.")])["log"]) for _ in range(2)]
         self.assertEqual(logs[0].parent, (self.config / "luculent" / "logs").resolve())
+        self.assertRegex(logs[0].name, r"-같은-질문\.md$")
         self.assertEqual(logs[1].name, logs[0].name[:-3] + "-2.md")
 
     def test_finish_reports_a_missing_or_broken_result(self):
         _, path = self.session_file(Session().user("질문").answer("답입니다."))
         out = self.run_ok("prepare", "--file", path)
-        for content in (None, "판정을 마쳤습니다.", '{"answer": 1}'):
+        for content in (None, "판정을 마쳤습니다.", '{"quote": "답입니다."}'):
             with self.subTest(content=content):
                 if content is not None:
-                    self.write_results(out, content)
+                    self.write_result(out, content)
                 run = self.run_raw("finish", "--workdir", out["workdir"])
                 self.assertEqual(run.returncode, 2)
-                self.assertIn("판정 결과 1번을 읽지 못했습니다(result-1.json).", run.stderr)
+                self.assertIn("판정 결과를 읽지 못했습니다(result.json).", run.stderr)
         self.assertTrue(Path(out["workdir"]).exists())
 
-    def test_finish_with_no_answers(self):
-        _, path = self.session_file(Session().command("/luculent"))
-        out = self.run_ok("prepare", "--file", path)
-        done = self.run_ok("finish", "--workdir", out["workdir"])
-        text = Path(done["log"]).read_text(encoding="utf-8")
-        self.assertIn("- 답변 수: 0개", text)
-        self.assertTrue(Path(done["log"]).name.endswith("-세션.md"))
-        self.assertTrue(done["noLuculentRecords"])
-        self.assertIn("Luculent 지침 전달 기록이 없다", text)
-
-    def test_finish_log_shows_records_failures_and_the_old_guide(self):
-        _, path = self.session_file(full_session())
-        out = self.run_ok("prepare", "--file", path)
-        self.write_results(out, "[]")
-        done = self.run_ok("finish", "--workdir", out["workdir"])
+    def test_finish_log_shows_the_record_the_failure_and_the_old_guide(self):
+        s = Session().context("SessionStart", OLD_GUIDE).user("질문입니다")
+        s.attach("hook_system_message", content=FAILURE, hookEvent="UserPromptSubmit", hookName="UserPromptSubmit")
+        s.answer("답입니다.")
+        done = self.corrected(s, [fix("답입니다.", "답변입니다.")])
         text = Path(done["log"]).read_text(encoding="utf-8")
         self.assertEqual(done["hookFailures"], [{"message": FAILURE, "count": 1}])
-        self.assertIn(f"- 이 입력에 `UserPromptSubmit` 훅이 보낸 지침: 실패({FAILURE})", text)
-        self.assertIn("세션에 전달된 지침(지금 설치된 지침과 다르다. 부록 1)", text)
-        self.assertIn("### 부록 1. 세션에 전달된 지침", text)
-        self.assertIn(OLD_GUIDE, text)
-        self.assertIn("판정 결과 없음", text)
-        self.assertIn("`/react-code-review-plugin:code-review-full`", text)
-        self.assertIn("`nisaba` 플러그인: `nisaba:cold-read` 1회", text)
-        self.assertIn("| 질문 |", text)
-        self.assertIn("읽지 못한 줄: 1개", text)
-        self.assertRegex(text, r"\n### 3\. \d\d:\d\d 백그라운드 작업 완료 알림 `<task-notification>`\n")
+        for line in (f"- 이 입력에 `UserPromptSubmit` 훅이 보낸 지침: 실패({FAILURE})",
+                     "세션에 전달된 지침(지금 설치된 지침과 다르다. 부록)",
+                     "- 이 세션의 Luculent 훅 실패: 1회", f"  - `{FAILURE}` 1회",
+                     "## 부록. 판정에 쓴 지침", OLD_GUIDE):
+            self.assertIn(line, text)
+        self.assertRegex(text, r"입력: \d\d:\d\d 질문 「질문입니다」\n")
 
     def test_finish_writes_the_date_when_a_resumed_session_crosses_days(self):
         s = Session().context("SessionStart", GUIDE).user("첫날 질문").answer("첫날 답입니다.")
         s.clock += timedelta(days=4)
         s.context("SessionStart", GUIDE).user("나흘 뒤 질문").answer("나흘 뒤 답입니다.")
-        _, path = self.session_file(s)
-        out = self.run_ok("prepare", "--file", path)
-        self.write_results(out, "[]")
-        text = Path(self.run_ok("finish", "--workdir", out["workdir"])["log"]).read_text(encoding="utf-8")
-        self.assertRegex(text, r"\n### 1\. \d\d:\d\d 질문 「첫날 질문」\n")
-        self.assertRegex(text, r"\n### 2\. \d{4}-\d\d-\d\d \d\d:\d\d 질문 「나흘 뒤 질문」\n")
+        text = Path(self.corrected(s, [fix("나흘 뒤 답입니다.", "나흘 뒤의 답입니다.")])["log"]).read_text(encoding="utf-8")
+        self.assertRegex(text, r"입력: \d{4}-\d\d-\d\d \d\d:\d\d 질문 「나흘 뒤 질문」\n")
         self.assertRegex(text, r"마지막으로 들어온 때: \d{4}-\d\d-\d\d \d\d:\d\d\n")
+        self.assertIn("세션에 전달된 지침(지금 설치된 지침과 같다)", text)
 
     def test_cleanup_only_removes_luculent_temp_folders(self):
         for name in ("other", "luculent-nested"):
@@ -492,8 +525,8 @@ class CliTest(unittest.TestCase):
 
     def test_file_names_are_safe(self):
         at = 1765425600000
-        for question, expected in (("a/b:c*d?\"e<f>g|h\n둘째 줄" + "가" * 50, None), (None, "세션"),
-                                   ("...", "세션"), ("<b></b>", "세션"), ("<b>/x</b>", "x")):
+        for question, expected in (("a/b:c*d?\"e<f>g|h\n둘째 줄" + "가" * 50, None), (None, "답변"),
+                                   ("...", "답변"), ("<b></b>", "답변"), ("<b>/x</b>", "x")):
             with self.subTest(question=question):
                 base = call("store.cjs", "fileBase", at, question)
                 head = base.split("-", 4)[4]

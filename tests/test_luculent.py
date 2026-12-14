@@ -160,7 +160,7 @@ class LuculentPluginTest(unittest.TestCase):
                         expected = guide.split("\n\n")[1] if event == "UserPromptSubmit" else guide
                         self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"], expected)
 
-    def test_luculent_skill_runs_only_when_called_and_uses_the_checker_agent(self):
+    def test_luculent_skill_runs_only_when_called_and_shows_the_corrected_answer(self):
         skill = (PLUGIN / "skills/luculent/SKILL.md").read_text(encoding="utf-8")
         fm = frontmatter(skill)
         self.assertEqual(fm["name"], "luculent")
@@ -169,8 +169,9 @@ class LuculentPluginTest(unittest.TestCase):
         for needle in ("node --version", '--session "${CLAUDE_SESSION_ID}"', "$ARGUMENTS",
                        '"${CLAUDE_PLUGIN_ROOT}/skills/luculent/scripts/luculent.cjs" prepare',
                        'subagent_type: "luculent:guide-checker"', "finish --workdir", "cleanup --workdir",
-                       "Claude Code 세션에서만"):
+                       "Claude Code 세션에서만", '"corrected"', "글자 그대로", "로그 문서는 저장하지 않았다"):
             self.assertIn(needle, skill)
+        self.assertNotIn("batches", skill)
         agent = frontmatter((PLUGIN / "agents/guide-checker.md").read_text(encoding="utf-8"))
         self.assertEqual((agent["name"], agent["tools"], agent["omitClaudeMd"]), ("guide-checker", "Read", "true"))
 

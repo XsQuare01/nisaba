@@ -1,7 +1,6 @@
 const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { classifyAttachment } = require('./guide.cjs');
-const { language } = require('./language.cjs');
 
 const KIND = {
   question: '질문',
@@ -17,19 +16,16 @@ const LUCULENT_COMMANDS = new Set(['/luculent', '/luculent:luculent']);
 
 function readRows(file) {
   const rows = [];
-  let malformed = 0;
   for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
       const row = JSON.parse(line);
       if (row && typeof row === 'object' && !Array.isArray(row)) rows.push(row);
-      else malformed += 1;
     } catch {
       // The last line of a session that is still being written can be cut off.
-      malformed += 1;
     }
   }
-  return { rows, malformed };
+  return rows;
 }
 
 function blocksText(content) {
@@ -79,19 +75,6 @@ function queuedInput(attachment) {
   return { kind: KIND.queued, label: '', text };
 }
 
-function countTools(content, ...targets) {
-  if (!Array.isArray(content)) return;
-  for (const block of content) {
-    if (!block || block.type !== 'tool_use') continue;
-    let name = null;
-    let key = null;
-    if (block.name === 'Skill') [name, key] = [block.input?.skill, 'skills'];
-    if (block.name === 'Agent' || block.name === 'Task') [name, key] = [block.input?.subagent_type, 'agents'];
-    if (!name) continue;
-    for (const target of targets) target[key][name] = (target[key][name] ?? 0) + 1;
-  }
-}
-
 function lastLuculentIndex(rows) {
   let found = -1;
   rows.forEach((row, i) => {
@@ -102,17 +85,16 @@ function lastLuculentIndex(rows) {
   return found;
 }
 
+// Inputs and answers of the main conversation, with the Luculent records each input got.
 function extractSession(file, { versions, cutAtLastLuculent = false }) {
-  const { rows: allRows, malformed } = readRows(file);
+  const allRows = readRows(file);
   const cut = cutAtLastLuculent ? lastLuculentIndex(allRows) : -1;
   const rows = cut >= 0 ? allRows.slice(0, cut) : allRows;
   const out = {
-    startedAt: null, cwd: null, firstQuestion: null, malformedLines: malformed,
-    inputs: [], answers: [], sessionStart: { full: 0, fail: 0 }, hookFailures: [],
-    unattachedRecords: 0, multiRecordInputs: 0, hasLuculentRecords: false,
-    commands: {}, skills: {}, agents: {}, cutoffAt: cut >= 0 ? timeOf(allRows[cut], null) : null,
+    startedAt: null, cwd: null, inputs: [], answers: [], hookFailures: [], hasLuculentRecords: false,
+    cutoffAt: cut >= 0 ? timeOf(allRows[cut], null) : null,
   };
-  const texts = []; // text blocks per input index
+  const finals = []; // last text block per input index
   let current = null;
   let open = false;
   let lastStart = null;
@@ -121,15 +103,10 @@ function extractSession(file, { versions, cutAtLastLuculent = false }) {
   let pendingQueued = new Set();
 
   const addInput = (input, at) => {
-    current = {
-      ...input, at, record: null, recordMessage: null, records: 0,
-      lastStart, guide: lastFull ? lastFull.guide : null, answer: null, skills: {}, agents: {},
-    };
+    current = { ...input, at, record: null, recordMessage: null, lastStart, guide: lastFull ? lastFull.guide : null };
     out.inputs.push(current);
-    texts.push([]);
+    finals.push(null);
     open = true;
-    if (input.kind === KIND.command) out.commands[input.label] = (out.commands[input.label] ?? 0) + 1;
-    if (input.kind === KIND.question && out.firstQuestion === null) out.firstQuestion = input.text;
   };
 
   for (const row of rows) {
@@ -151,24 +128,13 @@ function extractSession(file, { versions, cutAtLastLuculent = false }) {
       if (record.event === 'SessionStart') {
         out.hasLuculentRecords = true;
         lastStart = { at: clock, kind: record.kind === 'fail' ? 'fail' : 'full' };
-        if (record.kind === 'full') {
-          lastFull = { at: clock, guide: record.guide };
-          out.sessionStart.full += 1;
-        } else if (record.kind === 'fail') {
-          out.sessionStart.fail += 1;
-        }
+        if (record.kind === 'full') lastFull = { at: clock, guide: record.guide };
       } else if (record.event === 'UserPromptSubmit') {
         out.hasLuculentRecords = true;
-        if (open && current) {
-          current.records += 1;
-          if (current.records === 1) {
-            current.record = record.kind;
-            current.recordMessage = record.message ?? null;
-          } else if (current.records === 2) {
-            out.multiRecordInputs += 1;
-          }
-        } else {
-          out.unattachedRecords += 1;
+        // Position rule: the first record before the next input or assistant line belongs to the open input.
+        if (open && current && current.record === null) {
+          current.record = record.kind;
+          current.recordMessage = record.message ?? null;
         }
       }
       if (record.kind === 'fail' && record.event !== 'SubagentStart') {
@@ -189,64 +155,41 @@ function extractSession(file, { versions, cutAtLastLuculent = false }) {
     if (isAssistantLine(row)) {
       open = false;
       pendingQueued = new Set();
-      if (row.message.model === '<synthetic>') continue;
-      const content = row.message.content;
-      countTools(content, out, ...(current ? [current] : []));
-      if (!current) continue;
-      for (const block of Array.isArray(content) ? content : []) {
+      if (row.message.model === '<synthetic>' || !current) continue;
+      for (const block of Array.isArray(row.message.content) ? row.message.content : []) {
         if (block && block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
-          texts[texts.length - 1].push(block.text);
+          finals[finals.length - 1] = block.text;
         }
       }
     }
   }
 
   out.inputs.forEach((input, i) => {
-    const blocks = texts[i];
-    if (!blocks.length) return;
-    const progress = { ko: 0, en: 0, none: 0 };
-    for (const block of blocks.slice(0, -1)) progress[language(block) ?? 'none'] += 1;
-    const final = blocks[blocks.length - 1];
-    const answer = {
-      n: out.answers.length + 1, input: i, skills: input.skills, agents: input.agents,
-      progress, finalLanguage: language(final), final,
-    };
-    input.answer = answer.n;
-    out.answers.push(answer);
+    if (finals[i] !== null) out.answers.push({ n: out.answers.length + 1, input: i, final: finals[i] });
   });
-  for (const input of out.inputs) delete input.records;
   return out;
 }
 
-// Subagent logs: count guide deliveries, failures and the skills and agents they ran.
-function readSubagents(dir, untilMs, versions) {
-  const out = { full: 0, fail: 0, failures: [], skills: {}, agents: {} };
+// Luculent failures recorded in subagent logs that started before `untilMs`.
+function subagentFailures(dir, untilMs, versions) {
+  const failures = [];
   let names;
   try {
     names = readdirSync(dir).filter((name) => name.endsWith('.jsonl')).sort();
   } catch {
-    return out;
+    return failures;
   }
   for (const name of names) {
-    const { rows } = readRows(join(dir, name));
+    const rows = readRows(join(dir, name));
     const first = rows.find((row) => !Number.isNaN(Date.parse(row.timestamp)));
     if (untilMs !== null && untilMs !== undefined && first && Date.parse(first.timestamp) >= untilMs) continue;
     for (const row of rows) {
-      if (row.attachment) {
-        const record = classifyAttachment(row.attachment, versions);
-        if (record && record.event === 'SubagentStart') {
-          if (record.kind === 'full') out.full += 1;
-          if (record.kind === 'fail') {
-            out.fail += 1;
-            out.failures.push({ message: record.message });
-          }
-        }
-      } else if (isAssistantLine(row)) {
-        countTools(row.message.content, out);
-      }
+      if (!row.attachment) continue;
+      const record = classifyAttachment(row.attachment, versions);
+      if (record && record.event === 'SubagentStart' && record.kind === 'fail') failures.push({ message: record.message });
     }
   }
-  return out;
+  return failures;
 }
 
-module.exports = { extractSession, readSubagents, KIND };
+module.exports = { extractSession, subagentFailures, KIND, LUCULENT_COMMANDS };

@@ -32,10 +32,11 @@ function resolveLogDir(configDir) {
 
 const pad = (n) => String(n).padStart(2, '0');
 
-function fileBase(startedAt, firstQuestion) {
-  const at = new Date(startedAt ?? Date.now());
+// <date>-<time>-<start of the input>: the input whose answer was corrected.
+function fileBase(at0, title) {
+  const at = new Date(at0 ?? Date.now());
   const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}`;
-  const cleaned = String(firstQuestion ?? '')
+  const cleaned = String(title ?? '')
     .replace(/<[^>]*>/g, ' ')
     // Characters Windows does not allow in file names, and control characters.
     .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ')
@@ -43,7 +44,7 @@ function fileBase(startedAt, firstQuestion) {
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-');
   const head = Array.from(cleaned).slice(0, 30).join('').replace(/[.\-\s]+$/, '').replace(/^[.\-]+/, '');
-  return `${stamp}-${head || '세션'}`;
+  return `${stamp}-${head || '답변'}`;
 }
 
 // The nearest folder of `dir` that already exists, and the parts below it still to create.

@@ -1,19 +1,17 @@
-// /luculent: turn a Claude Code session log into a per-answer guide check log.
+// /luculent: correct the previous answer against the Luculent writing guide and log each fix.
 // Subcommands print only paths and counts; conversation text stays in files.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { loadVersions, installedGuide, guideItems } = require('./lib/guide.cjs');
-const { extractSession, readSubagents } = require('./lib/session.cjs');
-const { parseVerdicts, checkVerdicts, renderLog } = require('./lib/render.cjs');
+const { extractSession, subagentFailures, KIND, LUCULENT_COMMANDS } = require('./lib/session.cjs');
+const { parseFixes, applyFixes, renderLog } = require('./lib/render.cjs');
 const { resolveLogDir, fileBase, checkLogDir, saveLog } = require('./lib/store.cjs');
 const { Stop } = require('./lib/stop.cjs');
 
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..', '..');
 const USAGE = '사용법: luculent.cjs prepare (--session <세션 번호> | --file <세션 기록 경로>) | finish --workdir <폴더> | cleanup --workdir <폴더>';
-const DEFAULT_BATCH_CHARS = 60000;
 const INPUT_CHARS = 4000;
-
 
 function options(args) {
   const out = {};
@@ -59,16 +57,16 @@ function criteriaText(guide) {
   return `# 판정 기준\n\n## 지침 항목의 첫 구절\n\n${phrases}\n\n## 지침 원문\n\n${guide}\n`;
 }
 
-function answerBlock(answer, input) {
-  return [
-    `=== 답변 ${answer.n} 시작 · 입력 종류: ${input.kind} ===`,
-    '--- 입력 ---',
-    clip(input.text),
-    '--- 최종 답변 ---',
-    answer.final,
-    `=== 답변 ${answer.n} 끝 ===`,
-  ].join('\n');
+// Failures with the same message are reported once, with how many times they happened.
+function countFailures(failures) {
+  const counts = new Map();
+  for (const f of failures) counts.set(f.message, (counts.get(f.message) ?? 0) + 1);
+  return [...counts].map(([message, count]) => ({ message, count }));
 }
+
+const isLuculent = (input) => input.kind === KIND.command && LUCULENT_COMMANDS.has(input.label);
+// The file name uses what the input was: a command or tag by its name, anything else by its text.
+const titleOf = (input) => (input.kind === KIND.command || input.label ? input.label : input.text);
 
 function prepare(opts) {
   let file;
@@ -82,75 +80,41 @@ function prepare(opts) {
   } else {
     throw new Stop(USAGE);
   }
-  const limit = opts['batch-chars'] === undefined ? DEFAULT_BATCH_CHARS : Number(opts['batch-chars']);
-  if (!Number.isInteger(limit) || limit < 1) throw new Stop(USAGE);
 
   const versions = loadVersions(PLUGIN_ROOT);
-  const installed = installedGuide(PLUGIN_ROOT);
   const extract = extractSession(file, { versions, cutAtLastLuculent: current });
-  const subagents = readSubagents(file.replace(/\.jsonl$/i, '') + path.sep + 'subagents', extract.cutoffAt, versions);
-  // finish checks again: the setting or .gitignore can change while the judges run.
-  checkLogDir(resolveLogDir(configDir()), fileBase(extract.startedAt, extract.firstQuestion));
+  const subagentDir = file.replace(/\.jsonl$/i, '') + path.sep + 'subagents';
+  const hookFailures = countFailures([...extract.hookFailures, ...subagentFailures(subagentDir, extract.cutoffAt, versions)]);
+  const noLuculentRecords = !extract.hasLuculentRecords;
+  // The answer to an earlier /luculent is its own report, not an answer to correct.
+  const answer = extract.answers.filter((a) => !isLuculent(extract.inputs[a.input])).at(-1);
+  if (!answer) return { workdir: null, hookFailures, noLuculentRecords };
 
+  const input = extract.inputs[answer.input];
+  const base = fileBase(input.at, titleOf(input));
+  // finish checks again: the setting or .gitignore can change while the judge runs.
+  checkLogDir(resolveLogDir(configDir()), base);
+
+  const installed = installedGuide(PLUGIN_ROOT);
   const workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'luculent-'));
   try {
-    return writeBatches(workdir, extract, subagents, installed, limit, current);
+    const files = {
+      answer: path.join(workdir, 'answer.txt'),
+      criteria: path.join(workdir, 'criteria.md'),
+      result: path.join(workdir, 'result.json'),
+    };
+    writePrivate(files.answer, `=== 입력 · 종류: ${input.kind} ===\n${clip(input.text)}\n=== 최종 답변 ===\n${answer.final}\n`);
+    writePrivate(files.criteria, criteriaText(input.guide ?? installed));
+    const state = {
+      startedAt: extract.startedAt, cwd: extract.cwd, answers: extract.answers.length,
+      input, answer, base, installedGuide: installed, hookFailures, noLuculentRecords,
+    };
+    writePrivate(path.join(workdir, 'state.json'), JSON.stringify(state));
+    return { workdir, ...files, hookFailures, noLuculentRecords };
   } catch (error) {
     fs.rmSync(workdir, { recursive: true, force: true });
     throw error;
   }
-}
-
-function writeBatches(workdir, extract, subagents, installed, limit, current) {
-  const criteria = [];
-  const batches = [];
-  const criterionOf = (guide) => {
-    let k = criteria.findIndex((c) => c.guide === guide);
-    if (k < 0) {
-      k = criteria.length;
-      criteria.push({ file: path.join(workdir, `criteria-${k + 1}.md`), guide });
-    }
-    return k;
-  };
-  // Answers judged with different guides never share a batch.
-  const groups = new Map();
-  for (const answer of extract.answers) {
-    const k = criterionOf(extract.inputs[answer.input].guide ?? installed);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(answer);
-  }
-  for (const [k, answers] of groups) {
-    let open = null;
-    for (const answer of answers) {
-      const block = answerBlock(answer, extract.inputs[answer.input]);
-      if (!open || (open.size > 0 && open.size + block.length > limit)) {
-        open = { criteria: k, answers: [], blocks: [], size: 0 };
-        batches.push(open);
-      }
-      open.answers.push(answer.n);
-      open.blocks.push(block);
-      open.size += block.length;
-    }
-  }
-
-  criteria.forEach((c) => writePrivate(c.file, criteriaText(c.guide)));
-  const listed = batches.map((batch, i) => {
-    const criteriaFile = criteria[batch.criteria].file;
-    const batchFile = path.join(workdir, `batch-${i + 1}.txt`);
-    writePrivate(batchFile, `판정 기준 파일: ${path.basename(criteriaFile)}\n\n${batch.blocks.join('\n\n')}\n`);
-    return { batch: batchFile, criteria: criteriaFile, result: path.join(workdir, `result-${i + 1}.json`), answers: batch.answers };
-  });
-  const state = {
-    current, extract, subagents, installedGuide: installed,
-    criteria: criteria.map((c) => ({ file: path.basename(c.file), guide: c.guide })),
-    batches: batches.map((b, i) => ({ criteria: b.criteria, result: path.basename(listed[i].result), answers: b.answers })),
-  };
-  writePrivate(path.join(workdir, 'state.json'), JSON.stringify(state));
-  return {
-    workdir,
-    answers: extract.answers.length,
-    batches: listed.map(({ batch, criteria: c, result }) => ({ batch, criteria: c, result })),
-  };
 }
 
 // Only a folder prepare made: directly under the OS temp folder, named luculent-*.
@@ -178,29 +142,37 @@ function finish(opts) {
   } catch {
     throw new Stop('작업 폴더의 state.json을 읽지 못했습니다. /luculent를 다시 실행하세요.');
   }
-  const byNumber = new Map(state.extract.answers.map((a) => [a.n, a]));
-  const checked = {};
-  state.batches.forEach((batch, i) => {
-    let verdicts = null;
-    try {
-      verdicts = parseVerdicts(fs.readFileSync(path.join(workdir, batch.result), 'utf8'));
-    } catch {
-      verdicts = null;
-    }
-    if (!verdicts) throw new Stop(`판정 결과 ${i + 1}번을 읽지 못했습니다(${batch.result}).`, 2);
-    const answers = batch.answers.map((n) => byNumber.get(n));
-    Object.assign(checked, checkVerdicts(verdicts, answers, state.criteria[batch.criteria].guide));
-  });
-  const { text, summary } = renderLog(state, checked);
+  let fixes = null;
+  try {
+    fixes = parseFixes(fs.readFileSync(path.join(workdir, 'result.json'), 'utf8'));
+  } catch {
+    fixes = null;
+  }
+  if (!fixes) throw new Stop('판정 결과를 읽지 못했습니다(result.json).', 2);
+  const { hookFailures, noLuculentRecords } = state;
+  const none = { log: null, corrected: null, fixes: 0, skipped: 0, hookFailures, noLuculentRecords };
+  if (!fixes.length) {
+    fs.rmSync(workdir, { recursive: true, force: true });
+    return none;
+  }
+
+  const outcome = applyFixes(state.answer.final, fixes, state.input.guide ?? state.installedGuide);
   let log;
   try {
-    log = saveLog(resolveLogDir(configDir()), fileBase(state.extract.startedAt, state.extract.firstQuestion), text);
+    log = saveLog(resolveLogDir(configDir()), state.base, renderLog(state, outcome));
   } catch (error) {
     if (error instanceof Stop) throw error;
     throw new Stop(`로그 문서를 저장하지 못했습니다(${error.code ?? error.name}).`, 4);
   }
-  fs.rmSync(workdir, { recursive: true, force: true });
-  return { log, ...summary };
+  let corrected = null;
+  if (outcome.corrected !== null) {
+    // Claude reads this file to show the corrected answer, then runs cleanup.
+    corrected = path.join(workdir, 'corrected.md');
+    writePrivate(corrected, outcome.corrected);
+  } else {
+    fs.rmSync(workdir, { recursive: true, force: true });
+  }
+  return { ...none, log, corrected, fixes: outcome.applied.length, skipped: outcome.skipped.length };
 }
 
 function cleanup(opts) {
