@@ -12,7 +12,8 @@ const KIND = {
 };
 // Command output that Claude Code records as a user line; nobody sent these to Claude.
 const OUTPUT_TAGS = new Set(['local-command-stdout', 'local-command-caveat', 'bash-stdout', 'bash-stderr']);
-const LUCULENT_COMMANDS = new Set(['/luculent', '/luculent:luculent']);
+// /luculent:luculent is the long name before 0.6.0, when Luculent was its own Claude Code plugin.
+const LUCULENT_COMMANDS = new Set(['/luculent', '/nisaba:luculent', '/luculent:luculent']);
 
 function readRows(file) {
   const rows = [];

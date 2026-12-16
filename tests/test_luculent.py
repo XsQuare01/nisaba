@@ -12,6 +12,12 @@ from test_layout import frontmatter
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "luculent"
 FEEDBACK_SKILL = PLUGIN / "skills" / "feedback"
+# Codex installs plugins/luculent as its own plugin and has trusted this exact string since 0.1.0.
+CODEX_COMMAND = "node -e \"require(require('node:path').join(process.env.CLAUDE_PLUGIN_ROOT, 'hooks', 'context.cjs'))\""
+# Claude Code installs the repository as Nisaba, so its plugin root is two folders above plugins/luculent.
+CLAUDE_COMMAND = ("node -e \"require(require('node:path').join(process.env.CLAUDE_PLUGIN_ROOT, "
+                  "'plugins', 'luculent', 'hooks', 'context.cjs'))\"")
+HOOK_EVENTS = {"SessionStart", "UserPromptSubmit", "SubagentStart"}
 
 
 def load_json(path):
@@ -19,71 +25,89 @@ def load_json(path):
 
 
 class LuculentPluginTest(unittest.TestCase):
-    def test_installing_nisaba_includes_luculent_from_its_marketplace(self):
+    def test_claude_marketplace_lists_only_nisaba(self):
         catalog = load_json(ROOT / ".claude-plugin/marketplace.json")
-        sources = {p["name"]: ROOT / p["source"] for p in catalog["plugins"]}
-        nisaba = load_json(sources["nisaba"] / ".claude-plugin/plugin.json")
-        self.assertIn("luculent", nisaba["dependencies"])
-        self.assertEqual(sources["luculent"].resolve(), PLUGIN)
+        self.assertEqual([p["name"] for p in catalog["plugins"]], ["nisaba"])
+        self.assertIs(catalog["forceRemoveDeletedPlugins"], True)
+        nisaba = load_json(ROOT / ".claude-plugin/plugin.json")
+        self.assertNotIn("dependencies", nisaba)
+        self.assertEqual(nisaba["version"], "0.6.0")
+        self.assertFalse((PLUGIN / ".claude-plugin").exists())
 
-    def test_marketplaces_point_to_the_versioned_plugin(self):
-        for host, marketplace in (
-            (".claude-plugin", ".claude-plugin/marketplace.json"),
-            (".codex-plugin", ".agents/plugins/marketplace.json"),
-        ):
-            with self.subTest(host=host):
-                entry = next(p for p in load_json(ROOT / marketplace)["plugins"]
-                             if p["name"] == "luculent")
-                source = entry["source"]
-                path = source["path"] if isinstance(source, dict) else source
-                self.assertEqual((ROOT / path).resolve(), PLUGIN)
-                manifest = load_json(PLUGIN / host / "plugin.json")
-                self.assertEqual(manifest["name"], entry["name"])
-                self.assertEqual(manifest["version"], "0.4.0")
-                skills = PLUGIN / manifest.get("skills", "skills")
-                self.assertTrue((skills / "feedback" / "SKILL.md").is_file())
+    def test_nisaba_manifest_loads_luculent(self):
+        nisaba = load_json(ROOT / ".claude-plugin/plugin.json")
+        self.assertEqual(nisaba["skills"], ["./plugins/luculent/skills/"])
+        self.assertEqual(nisaba["hooks"], "./plugins/luculent/hooks/claude-code-hooks.json")
+        # Listing agents replaces Claude Code's default agents/ folder, so every agent file in
+        # agents/ and plugins/luculent/agents/ must be listed.
+        agents = {f"./{folder}/{f}" for folder in ("agents", "plugins/luculent/agents")
+                  for f in os.listdir(ROOT / folder) if f.endswith(".md")}
+        self.assertEqual(set(nisaba["agents"]), agents)
+        for path in nisaba["skills"] + nisaba["agents"] + [nisaba["hooks"]]:
+            self.assertTrue(path.startswith("./") and (ROOT / path).exists(), path)
+
+    def test_codex_marketplace_points_to_luculent(self):
+        entry = next(p for p in load_json(ROOT / ".agents/plugins/marketplace.json")["plugins"]
+                     if p["name"] == "luculent")
+        self.assertEqual((ROOT / entry["source"]["path"]).resolve(), PLUGIN)
+        manifest = load_json(PLUGIN / ".codex-plugin/plugin.json")
+        self.assertEqual(manifest["name"], "luculent")
+        self.assertEqual(manifest["version"], load_json(ROOT / ".claude-plugin/plugin.json")["version"])
+        self.assertTrue((PLUGIN / manifest["skills"] / "feedback" / "SKILL.md").is_file())
+
+    def test_codex_hook_command_is_unchanged(self):
+        for name, command in (("hooks.json", CODEX_COMMAND), ("claude-code-hooks.json", CLAUDE_COMMAND)):
+            with self.subTest(file=name):
+                hooks = load_json(PLUGIN / "hooks" / name)
+                self.assertEqual(list(hooks), ["hooks"])
+                self.assertEqual(set(hooks["hooks"]), HOOK_EVENTS)
+                for groups in hooks["hooks"].values():
+                    self.assertEqual([h["command"] for g in groups for h in g["hooks"]], [command])
 
     @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
     def test_registered_commands_deliver_the_guide_from_another_project(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            installed = Path(tmp) / "installed plugins" / "한국어"
-            shutil.copytree(PLUGIN, installed)
-            hooks = load_json(installed / "hooks" / "hooks.json")["hooks"]
-            guide = (installed / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
-            reminder = guide.split("\n\n")[1]
-            self.assertIn("사용자에게 보이는", reminder)
-            for term in ("에이전트가 지은 이름", "번호가 있으면", "번호가 없으면", "문단 첫 구절"):
-                self.assertIn(term, reminder)
-            cases = [("SessionStart", source) for source in
-                     ("startup", "resume", "clear", "fork", "compact")]
-            cases += [("UserPromptSubmit", None), ("SubagentStart", None)]
-            for event, source in cases:
-                with self.subTest(event=event, source=source):
-                    group, = hooks[event]
-                    self.assertNotIn("matcher", group)
-                    handler, = group["hooks"]
-                    self.assertEqual(handler["type"], "command")
-                    payload = {"hook_event_name": event}
-                    if source:
-                        payload["source"] = source
-                    if event == "UserPromptSubmit":
-                        payload["prompt"] = "무엇이 달라졌어?"
-                    run = subprocess.run(
-                        handler["command"], shell=True, cwd=tmp, check=True,
-                        env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(installed), "LUCULENT_DISABLE_GUIDE": "0"},
-                        input=json.dumps(payload), capture_output=True, encoding="utf-8",
-                        timeout=10,
-                    )
-                    self.assertEqual(json.loads(run.stdout), {"hookSpecificOutput": {
-                        "hookEventName": event,
-                        "additionalContext": reminder if event == "UserPromptSubmit" else guide,
-                    }})
+        layouts = (("codex", Path(), "hooks.json"),
+                   ("claude-code", Path("plugins", "luculent"), "claude-code-hooks.json"))
+        for host, inside, hook_file in layouts:
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "installed plugins" / "한국어"
+                shutil.copytree(PLUGIN, root / inside)
+                hooks = load_json(root / inside / "hooks" / hook_file)["hooks"]
+                guide = (root / inside / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
+                reminder = guide.split("\n\n")[1]
+                self.assertIn("사용자에게 보이는", reminder)
+                for term in ("에이전트가 지은 이름", "번호가 있으면", "번호가 없으면", "문단 첫 구절"):
+                    self.assertIn(term, reminder)
+                cases = [("SessionStart", source) for source in
+                         ("startup", "resume", "clear", "fork", "compact")]
+                cases += [("UserPromptSubmit", None), ("SubagentStart", None)]
+                for event, source in cases:
+                    with self.subTest(host=host, event=event, source=source):
+                        group, = hooks[event]
+                        self.assertNotIn("matcher", group)
+                        handler, = group["hooks"]
+                        self.assertEqual(handler["type"], "command")
+                        payload = {"hook_event_name": event}
+                        if source:
+                            payload["source"] = source
+                        if event == "UserPromptSubmit":
+                            payload["prompt"] = "무엇이 달라졌어?"
+                        run = subprocess.run(
+                            handler["command"], shell=True, cwd=tmp, check=True,
+                            env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(root), "LUCULENT_DISABLE_GUIDE": "0"},
+                            input=json.dumps(payload), capture_output=True, encoding="utf-8",
+                            timeout=10,
+                        )
+                        self.assertEqual(json.loads(run.stdout), {"hookSpecificOutput": {
+                            "hookEventName": event,
+                            "additionalContext": reminder if event == "UserPromptSubmit" else guide,
+                        }})
 
     def test_versions_file_lists_every_guide_and_this_version(self):
         guides = load_json(PLUGIN / "writing-guide-versions.json")["guides"]
         guide = (PLUGIN / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
         title, first = guide.split("\n\n")[:2]
-        version = load_json(PLUGIN / ".claude-plugin/plugin.json")["version"]
+        version = load_json(ROOT / ".claude-plugin/plugin.json")["version"]
         current = [g for g in guides if g["title"] == title and g["firstParagraph"] == first]
         self.assertEqual(len(current), 1)
         self.assertIn(version, current[0]["versions"])
@@ -148,9 +172,10 @@ class LuculentPluginTest(unittest.TestCase):
     def test_guide_is_silent_for_cold_reader_and_when_turned_off(self):
         hooks = load_json(PLUGIN / "hooks/hooks.json")["hooks"]
         guide = (PLUGIN / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
-        silent = ("nisaba:cold-reader", "luculent:guide-checker")
+        silent = ("nisaba:cold-reader", "nisaba:guide-checker", "luculent:guide-checker")
         for event, groups in hooks.items():
-            for agent, disabled in (("nisaba:cold-reader", False), ("luculent:guide-checker", False),
+            for agent, disabled in (("nisaba:cold-reader", False), ("nisaba:guide-checker", False),
+                                    ("luculent:guide-checker", False),
                                     ("nisaba:rubric-reviewer", True),
                                     ("nisaba:rubric-reviewer", False), ("other:cold-reader", False)):
                 with self.subTest(event=event, agent=agent, disabled=disabled):
@@ -174,11 +199,14 @@ class LuculentPluginTest(unittest.TestCase):
         self.assertEqual(fm["disable-model-invocation"], "true")
         self.assertEqual(fm["argument-hint"], '"[세션 기록 파일 경로]"')
         for needle in ("node --version", '--session "${CLAUDE_SESSION_ID}"', "$ARGUMENTS",
-                       '"${CLAUDE_PLUGIN_ROOT}/skills/luculent/scripts/luculent.cjs" prepare',
-                       'subagent_type: "luculent:guide-checker"', "finish --workdir", "cleanup --workdir",
+                       '"${CLAUDE_SKILL_DIR}/scripts/luculent.cjs" prepare',
+                       'subagent_type: "nisaba:guide-checker"', "finish --workdir", "cleanup --workdir",
                        "Claude Code 세션에서만", '"corrected"', "글자 그대로", "로그 문서는 저장하지 않았다"):
             self.assertIn(needle, skill)
         self.assertNotIn("batches", skill)
+        # Nisaba carries this skill in Claude Code, so the plugin root is no longer the Luculent folder.
+        self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", skill)
+        self.assertNotIn("luculent:guide-checker", skill)
         agent = frontmatter((PLUGIN / "agents/guide-checker.md").read_text(encoding="utf-8"))
         self.assertEqual((agent["name"], agent["tools"], agent["omitClaudeMd"]), ("guide-checker", "Read", "true"))
 

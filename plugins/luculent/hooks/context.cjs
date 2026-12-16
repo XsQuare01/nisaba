@@ -5,7 +5,8 @@ const { join } = require('node:path');
 if (process.env.LUCULENT_DISABLE_GUIDE === '1') return;
 
 // A first-time reader and the guide checker judge text without the author's writing instructions.
-const SILENT_AGENTS = new Set(['nisaba:cold-reader', 'luculent:guide-checker']);
+// luculent:guide-checker is the checker's name before 0.6.0; a session can still run the old plugin.
+const SILENT_AGENTS = new Set(['nisaba:cold-reader', 'nisaba:guide-checker', 'luculent:guide-checker']);
 
 const codeOf = (error) => error.code ?? error.name ?? 'Error';
 const notify = (message) => process.stdout.write(JSON.stringify({ systemMessage: `Luculent: ${message}` }));
