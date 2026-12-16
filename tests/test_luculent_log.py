@@ -389,8 +389,10 @@ class CliTest(unittest.TestCase):
                                       .user("둘째 질문").answer(final))
         out = self.run_ok("prepare", "--file", path)
         unknown = {"item": "없는 항목", "rule": "없는 문장", "reason": "이유."}
+        item_only = {"item": NAMING["item"], "rule": "없는 문장", "reason": "문장을 옮기지 못했다."}
+        rule_only = {"item": "없는 항목", "rule": RULE, "reason": "항목을 잘못 옮겼다."}
         self.write_result(out, "```json\n" + json.dumps([
-            fix("원인 1 표를 보면", "저장 실패 원인을 모은 표를 보면", NAMING, unknown),
+            fix("원인 1 표를 보면", "저장 실패 원인을 모은 표를 보면", NAMING, unknown, item_only, rule_only),
             fix("다음 단계로 넘어가세요.", "다음 단계인 테스트 실행으로 넘어가세요."),
             fix("Run the tests now.", ""),
             fix("원인을 먼저 설명하면", "x"),
@@ -410,8 +412,10 @@ class CliTest(unittest.TestCase):
         for line in ("- 고친 답변: 세션의 답변 2개 가운데 2번째",
                      "- 고친 곳: 2곳",
                      "- 원래 문장: 「원인 1 표를 보면」\n- 고친 문장: 「저장 실패 원인을 모은 표를 보면」\n"
-                     f"- 어긴 지침: 「버튼은 화면에 표시된 이름으로」 항목의 「{RULE}」 — 답변이 지은 이름을 썼다.\n"
-                     "- 어긴 지침: 항목을 알 수 없는 지적 — 이유.",
+                     f"- 어긴 지침: 「{RULE}」 — 답변이 지은 이름을 썼다.\n"
+                     "- 어긴 지침: 항목을 알 수 없는 지적 — 이유.\n"
+                     "- 어긴 지침: 첫 구절이 「버튼은 화면에 표시된 이름으로」인 항목 — 문장을 옮기지 못했다.\n"
+                     f"- 어긴 지침: 「{RULE}」 — 항목을 잘못 옮겼다.",
                      "- 원래 문장: 「다음 단계로 넘어가세요.」",
                      "### 적용하지 않은 고침 1 (고친 문장 없음)",
                      "### 적용하지 않은 고침 2 (답변에서 찾지 못함)\n\n- 판정 에이전트가 낸 원래 문장: 원인을 먼저 설명하면\n",

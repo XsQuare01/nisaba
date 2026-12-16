@@ -113,9 +113,12 @@ function preview(input) {
   return `「${chars.slice(0, 40).join('')}${chars.length > 40 ? '…' : ''}」`;
 }
 
+// The rule sentence says what was broken. An item's first phrase is only where the item starts, so
+// written as its label it reads as a different rule; it is shown only when the sentence is missing.
 function violationLine(v) {
-  const rule = v.rule ? `의 「${v.rule}」` : '';
-  const head = v.item ? `「${v.item}」 항목${rule}` : `항목을 알 수 없는 지적${rule}`;
+  let head = '항목을 알 수 없는 지적';
+  if (v.rule) head = `「${v.rule}」`;
+  else if (v.item) head = `첫 구절이 「${v.item}」인 항목`;
   return `- 어긴 지침: ${head} — ${v.reason}`;
 }
 
