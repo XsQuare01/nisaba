@@ -210,6 +210,13 @@ class LuculentPluginTest(unittest.TestCase):
         agent = frontmatter((PLUGIN / "agents/guide-checker.md").read_text(encoding="utf-8"))
         self.assertEqual((agent["name"], agent["tools"], agent["omitClaudeMd"]), ("guide-checker", "Read", "true"))
 
+    def test_guide_checker_adds_only_titles_copied_from_the_document(self):
+        # A list the answer wrote to introduce a page is not the page's titles (2026-12-14 log).
+        agent = (PLUGIN / "agents/guide-checker.md").read_text(encoding="utf-8")
+        for needle in ("절·단계·그림의 제목", "문서에서 그대로 옮겼다고 드러난 제목",
+                       "소개하려고 쓴 목록이나 요약", "`fix`를 빈 문자열로 둔다"):
+            self.assertIn(needle, agent)
+
 
 @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
 class FeedbackTest(unittest.TestCase):
