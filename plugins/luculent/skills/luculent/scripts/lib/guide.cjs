@@ -7,14 +7,20 @@ function paragraphs(text) {
   return text.trim().split(PARAGRAPH).map((p) => p.trim()).filter(Boolean);
 }
 
+// Codex runs hooks.json from its own Luculent plugin; Claude Code runs claude-code-hooks.json from
+// Nisaba. hooks.json still holds the command Claude Code ran before 0.6.0, so older sessions match too.
+const HOOK_FILES = ['hooks.json', 'claude-code-hooks.json'];
+
 // What /luculent needs to recognise Luculent's records in a session: every released guide's
 // title and first paragraph, and the hook commands that run context.cjs.
 function loadVersions(pluginRoot) {
   const { guides } = JSON.parse(readFileSync(join(pluginRoot, 'writing-guide-versions.json'), 'utf8'));
-  const hooks = JSON.parse(readFileSync(join(pluginRoot, 'hooks', 'hooks.json'), 'utf8')).hooks;
   const commands = new Set();
-  for (const groups of Object.values(hooks)) {
-    for (const group of groups) for (const hook of group.hooks) commands.add(hook.command.trim());
+  for (const file of HOOK_FILES) {
+    const hooks = JSON.parse(readFileSync(join(pluginRoot, 'hooks', file), 'utf8')).hooks;
+    for (const groups of Object.values(hooks)) {
+      for (const group of groups) for (const hook of group.hooks) commands.add(hook.command.trim());
+    }
   }
   return {
     guides: guides.map(({ title, firstParagraph }) => ({ title: title.trim(), firstParagraph: firstParagraph.trim() })),

@@ -25,6 +25,7 @@ P1 = GUIDE.split("\n\n")[1]
 OLD_P1 = next(g for g in VERSIONS if "0.1.0" in g["versions"])["firstParagraph"]
 OLD_GUIDE = VERSIONS[0]["title"] + "\n\n" + OLD_P1 + "\n\n- 예전 항목 하나다.\n\n예전 예시 문단이다."
 COMMAND = load_json(PLUGIN / "hooks/hooks.json")["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+CLAUDE_COMMAND = load_json(PLUGIN / "hooks/claude-code-hooks.json")["hooks"]["SessionStart"][0]["hooks"][0]["command"]
 CALL = """
 const m = require(process.argv[1]);
 const result = m[process.argv[2]](...JSON.parse(process.argv[3]));
@@ -125,6 +126,10 @@ class GuideTest(unittest.TestCase):
         old = call("guide.cjs", "guideItems", OLD_GUIDE)
         self.assertEqual([i["text"] for i in old], [OLD_P1, "예전 항목 하나다.", "예전 예시 문단이다."])
 
+    def test_known_commands_cover_both_hook_files(self):
+        # hooks.json holds the Codex command, which is also what Claude Code ran before 0.6.0.
+        self.assertEqual(sorted(known()["commands"]), sorted([COMMAND, CLAUDE_COMMAND]))
+
     def test_attachments_are_classified_by_content(self):
         versions = known()
         cases = [
@@ -142,6 +147,9 @@ class GuideTest(unittest.TestCase):
              {"event": "UserPromptSubmit", "kind": "fail", "message": "Luculent: 작성 지침 파일을 읽지 못해 …"}),
             ({"type": "hook_system_message", "content": "다른 알림", "hookEvent": "SessionStart"}, None),
             ({"type": "hook_non_blocking_error", "command": COMMAND, "stderr": "줄1\n줄2",
+              "hookEvent": "SessionStart"},
+             {"event": "SessionStart", "kind": "fail", "message": "줄1"}),
+            ({"type": "hook_non_blocking_error", "command": CLAUDE_COMMAND, "stderr": "줄1\n줄2",
               "hookEvent": "SessionStart"},
              {"event": "SessionStart", "kind": "fail", "message": "줄1"}),
             ({"type": "hook_non_blocking_error", "command": "other.sh", "stderr": "x",
