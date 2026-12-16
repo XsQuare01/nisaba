@@ -1,13 +1,13 @@
 # Nisaba · Luculent
 
-Claude Code에서 Nisaba를 설치하면 Luculent도 함께 설치된다. 한국어 작성 지침만 쓰려면 Luculent만 설치할 수 있다.
+Claude Code에서는 Nisaba 플러그인 하나에 Luculent가 들어 있다. Codex에서는 Luculent 플러그인을 설치한다.
 
 Nisaba를 사용자 범위에 설치하면 다른 프로젝트의 일반 대화에서도 Luculent 작성 지침이 기본으로 적용된다. 처음 읽는 독자 역할인 `nisaba:cold-reader`는 지침을 받지 않는다. Nisaba는 계속 쓰면서 지침만 끄려면 Claude Code 설정의 `env`에 `LUCULENT_DISABLE_GUIDE`를 `"1"`로 지정하고 새 대화를 연다. [전체 또는 한 프로젝트에서 작성 지침 끄기](docs/skills/luculent.md#작성-지침-끄기)
 
 | 플러그인 | 지원 도구 | 하는 일 |
 | --- | --- | --- |
 | [Nisaba](docs/skills/README.md) | Claude Code | 수학·공학 해설 글, 기능 개발기, 절차 메뉴얼을 작성한다. 에이전트는 글을 쓰기 전에 독자와 근거를 정하고, 초안을 쓴 뒤에 숫자를 검산하고 독자가 이해할 수 있는지 검토한다. |
-| [Luculent](docs/skills/luculent.md) | Claude Code · Codex | 세션을 시작하거나 사용자가 질문하면 에이전트에게 한국어 작성 지침을 전달한다. 지침은 일반 대화, 진행 알림, 확인 질문, 최종 답변과 문서에 적용된다. 사용자가 요청하면 대화 원문을 뺀 피드백을 공개 GitHub 이슈로 보낼 수 있다. |
+| [Luculent](docs/skills/luculent.md) | Claude Code(Nisaba에 포함) · Codex | 세션을 시작하거나 사용자가 질문하면 에이전트에게 한국어 작성 지침을 전달한다. 지침은 일반 대화, 진행 알림, 확인 질문, 최종 답변과 문서에 적용된다. 사용자가 요청하면 대화 원문을 뺀 피드백을 공개 GitHub 이슈로 보낼 수 있다. |
 
 Luculent를 쓰기 전과 후에 영어로 된 답변이나 사용자가 뜻을 다시 묻는 일이 얼마나 달라졌는지 로컬 대화 기록으로 확인할 수 있다. [Luculent 적용 전후 비교](evals/luculent.md)
 
@@ -65,11 +65,11 @@ Nisaba의 두 검토 에이전트는 글을 읽고 검토 결과를 보고한다
 | `nisaba:rubric-review` | [rubric-review.md](docs/skills/rubric-review.md) | `rubric-reviewer` | `check_numbers.py`, `review_state.py` |
 | `nisaba:write-docs-manual` | [write-docs-manual.md](docs/skills/write-docs-manual.md) | 사용자가 요청할 때만 `cold-read`를 거쳐 `cold-reader` | `build_docx.py`, `patch_docx_chapters.py`, `update_docx.ps1`, `compose.cjs` |
 | `nisaba:write-notion-manual` | [write-notion-manual.md](docs/skills/write-notion-manual.md) | 없음 | 없음(노션 도구로 쓴다) |
-| `luculent:feedback` | [Luculent 사용 안내](docs/skills/luculent.md#피드백-보내기) | 없음 | `feedback.cjs` |
+| `nisaba:feedback` | [Luculent 사용 안내](docs/skills/luculent.md#피드백-보내기) | 없음 | `feedback.cjs` |
 
 ## 설치
 
-Luculent 설치 명령과 활성화 확인 방법은 [Claude Code 설치](docs/skills/luculent.md#claude-code)와 [Codex 설치](docs/skills/luculent.md#codex)에 있다.
+Claude Code와 Codex의 설치 · 업데이트 명령과 확인 방법은 [Claude Code 설치](docs/skills/luculent.md#claude-code)와 [Codex 설치](docs/skills/luculent.md#codex)에 있다.
 
 Nisaba는 Claude Code에서 다음 명령으로 설치한다.
 
@@ -78,7 +78,7 @@ claude plugin marketplace add XsQuare01/nisaba
 claude plugin install nisaba@nisaba
 ```
 
-이미 Nisaba를 쓰고 있다면 마켓플레이스와 Nisaba를 업데이트한 뒤, 열려 있는 Claude 대화에서 `/reload-plugins`를 실행한다. Nisaba 0.5.3부터 Luculent도 함께 활성화된다. 터미널 명령과 버전 확인 방법은 [Claude Code 설치와 업데이트](docs/skills/luculent.md#claude-code)에 있다.
+이미 Nisaba 0.5.x를 쓰고 있다면 `claude plugin marketplace update nisaba`와 `claude plugin update nisaba@nisaba`를 이 순서대로 실행하고 새 대화를 연다. 새 대화가 시작될 때 Claude Code가 따로 설치돼 있던 Luculent 플러그인을 지운다. 두 번째 명령을 빼먹었을 때 고치는 방법은 [0.5.x에서 업데이트하기](docs/skills/luculent.md#05x에서-업데이트하기)에 있다.
 
 Python 스크립트는 Python 3.10 이상의 표준 라이브러리만 쓴다. 메뉴얼 스크립트 가운데 `update_docx.ps1`은 Windows와 Word, `compose.cjs`는 Node와 Playwright가 필요하다.
 

@@ -1,6 +1,6 @@
-# Luculent v0.4.0
+# Luculent v0.6.0
 
-Claude Code와 Codex에서 사용자가 읽는 모든 답변에 [공통 작성 지침](writing-guide.ko.md)을 전달하는 플러그인이다. 사용자는 평소처럼 질문하면 된다. 에이전트는 첫 진행 알림부터 확인 질문, 오류 설명, 최종 답변과 문서까지 같은 기준으로 쓴다. 사용자가 다른 언어나 특정 형식을 요청하면 해당 요청을 따른다.
+Claude Code와 Codex에서 사용자가 읽는 모든 답변에 [공통 작성 지침](writing-guide.ko.md)을 전달한다. Claude Code에서는 Nisaba 플러그인에 들어 있고, Codex에서는 이 폴더가 Luculent 플러그인이다. 사용자는 평소처럼 질문하면 된다. 에이전트는 첫 진행 알림부터 확인 질문, 오류 설명, 최종 답변과 문서까지 같은 기준으로 쓴다. 사용자가 다른 언어나 특정 형식을 요청하면 해당 요청을 따른다.
 
 ## 로컬 저장소에서 사용하기
 
@@ -8,17 +8,17 @@ GitHub에서 바로 설치하는 명령과 설치 상태를 확인하는 방법�
 
 Node.js가 설치되어 있고 터미널에서 `node`를 실행할 수 있어야 한다. 아래 명령은 Nisaba 저장소 최상위 폴더에서 실행한다.
 
-**Claude Code**에서 한 세션 동안 바로 사용하려면 다음 명령으로 시작한다.
+**Claude Code**에서는 Luculent가 Nisaba 플러그인에 들어 있으므로 저장소 최상위 폴더를 Nisaba로 불러온다. 한 세션 동안 바로 사용하려면 다음 명령으로 시작한다.
 
 ```sh
-claude --plugin-dir ./plugins/luculent
+claude --plugin-dir .
 ```
 
-Claude Code에서 Nisaba 0.5.3 이상을 설치하면 Luculent도 함께 설치된다. 아래는 로컬 저장소에서 Luculent만 사용자 범위에 설치하는 명령이다. 열려 있는 대화에는 `/reload-plugins`로 적용한다.
+로컬 저장소를 마켓플레이스로 등록해 사용자 범위에 설치하려면 다음 명령을 실행한다. 열려 있는 대화에는 `/reload-plugins`로 적용한다.
 
 ```sh
 claude plugin marketplace add ./.
-claude plugin install luculent@nisaba --scope user
+claude plugin install nisaba@nisaba --scope user
 ```
 
 **Codex**에서는 로컬 저장소를 마켓플레이스로 등록하고 플러그인을 설치한다.
@@ -36,7 +36,7 @@ Codex에서 `/hooks`를 열고 `luculent`의 `SessionStart`, `UserPromptSubmit`,
 | --- | --- |
 | 세션 시작·재개·초기화 또는 대화 압축 후 | 공통 작성 지침 전문 |
 | 사용자가 질문을 보낼 때마다 | 같은 파일의 첫 문단. 이번 답변의 모든 사용자용 문장에 적용할 기준 |
-| 하위 에이전트 시작 | 공통 작성 지침 전문. 글을 처음 읽는 `nisaba:cold-reader`와 `/luculent`의 판정 에이전트 `luculent:guide-checker`에게는 전달하지 않는다. |
+| 하위 에이전트 시작 | 공통 작성 지침 전문. 글을 처음 읽는 `nisaba:cold-reader`와 `/luculent`의 판정 에이전트 `nisaba:guide-checker`에게는 전달하지 않는다. |
 
 Claude Code에서 Nisaba를 사용자 범위에 설치하면 Luculent 작성 지침이 다른 프로젝트의 일반 대화에도 적용된다. [Nisaba를 계속 쓰면서 작성 지침만 끄는 방법](../../docs/skills/luculent.md#작성-지침-끄기)
 

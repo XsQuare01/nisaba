@@ -14,7 +14,7 @@
 - **스크립트:** 스킬 폴더의 `scripts/`에 든 프로그램. Claude가 셸에서 `python`·`node`·`powershell`로 실행하고, 출력과 종료 코드를 읽어 다음 일을 정한다.
 - **작성자:** 스킬을 따라 글을 쓰고 고치는 쪽. 보통은 스킬을 불러온 메인 Claude이고, 사용자가 직접 고치면 사용자다. 원본 문서를 만든 사람은 「원본을 만든 사람」으로 따로 쓴다.
 - **저장소 작성자:** nisaba 저장소와 플러그인을 만든 사람. 문서 끝의 「확인 필요」 항목은 저장소 작성자가 정할 것이다.
-- **플러그인:** 함께 설치할 기능을 모은 패키지. 문서 작성·검토 스킬의 이름은 `nisaba:`로 시작한다. Luculent의 피드백 스킬 이름은 `luculent:feedback`이다.
+- **플러그인:** 함께 설치할 기능을 모은 패키지. 문서 작성·검토 스킬의 이름은 `nisaba:`로 시작한다. Claude Code에서는 Luculent의 스킬도 Nisaba 플러그인에 들어 있어 `nisaba:feedback`, `nisaba:luculent`처럼 `nisaba:`로 시작한다.
 
 ## 문서 목록
 
@@ -27,7 +27,7 @@ Nisaba의 검토 에이전트 `cold-reader`와 `rubric-reviewer`는 해당 에�
 | [rubric-review.md](rubric-review.md) | `nisaba:rubric-review` | 전문가 검토만 따로 돌린다 | `rubric-reviewer` | `check_numbers.py`, `review_state.py` |
 | [write-docs-manual.md](write-docs-manual.md) | `nisaba:write-docs-manual` | Word판 절차 메뉴얼을 쓴다 | 스스로 부르지 않는다. 사용자가 요청하면 `cold-read` 스킬을 거쳐 `cold-reader`가 읽는다 | `build_docx.py`, `patch_docx_chapters.py`, `update_docx.ps1`, `compose.cjs` |
 | [write-notion-manual.md](write-notion-manual.md) | `nisaba:write-notion-manual` | 노션판 절차 메뉴얼을 쓴다 | 없음 | 없음. 노션에는 Claude에 연결된 노션 도구로 쓴다 |
-| [Luculent](luculent.md) | `luculent:feedback` | 사용자가 요청하면 공개할 피드백 초안을 보여 주거나 GitHub 이슈로 보낸다 | 없음 | `feedback.cjs` |
+| [Luculent](luculent.md) | `nisaba:feedback` | 사용자가 요청하면 공개할 피드백 초안을 보여 주거나 GitHub 이슈로 보낸다 | 없음 | `feedback.cjs` |
 
 ## 스킬끼리의 관계
 

@@ -4,32 +4,36 @@ Luculent는 Claude Code와 Codex에서 에이전트가 쓰는 모든 한국어 �
 
 ## 설치와 확인
 
-터미널에서 `node --version`을 실행해 Node.js가 설치돼 있는지 확인한다. 다음 명령은 GitHub의 Nisaba 저장소에서 Luculent를 설치한다.
+터미널에서 `node --version`을 실행해 Node.js가 설치돼 있는지 확인한다. 다음 명령은 GitHub의 Nisaba 저장소에서 설치한다.
+
+0.6.0부터 Claude Code에서는 Luculent를 따로 설치하지 않는다. Nisaba 플러그인이 Luculent의 작성 지침 훅, `/luculent`, 피드백 스킬, 판정 에이전트를 함께 싣는다. Codex에서는 Luculent 플러그인 하나를 설치한다. 0.6.0부터 Luculent의 버전 번호는 Nisaba의 버전 번호와 같다.
 
 ### Claude Code
 
-Nisaba 0.5.3부터 Claude Code는 Nisaba를 설치할 때 Luculent도 설치한다. Claude Code 2.1.341에서 사용자(`user`), 프로젝트(`project`), 로컬(`local`) 범위를 각각 빈 설정으로 시험했다. 매번 Nisaba만 설치했고, 설치 목록에서 두 플러그인의 범위가 일치했다. 사용자 범위라면 다른 프로젝트의 일반 대화에도 작성 지침이 적용된다.
+처음 설치할 때는 터미널에서 다음 명령을 실행한다.
 
-GitHub 마켓플레이스에서 이전 버전을 설치했다면 터미널에서 다음 명령을 실행한다.
+```sh
+claude plugin marketplace add XsQuare01/nisaba
+claude plugin install nisaba@nisaba --scope user
+claude plugin list
+```
+
+목록에 `nisaba@nisaba`가 보이면 된다. 사용자 범위(`--scope user`)에 설치하면 다른 프로젝트의 일반 대화에도 작성 지침이 적용된다. 이미 열려 있는 Claude 대화에서는 `/reload-plugins`를 입력한 뒤 작업을 이어간다.
+
+#### 0.5.x에서 업데이트하기
+
+Nisaba 0.5.3과 0.5.4는 Luculent를 별도 플러그인으로 함께 설치한다. 0.5.x에서 업데이트할 때는 터미널에서 다음 두 명령을 이 순서대로 실행한 뒤 새 대화를 연다.
 
 ```sh
 claude plugin marketplace update nisaba
 claude plugin update nisaba@nisaba
-claude plugin update luculent@nisaba
-claude plugin list
 ```
 
-목록에서 `nisaba@nisaba`가 0.5.3 이상이고 `luculent@nisaba`가 활성화됐는지 확인한다. 이미 열려 있는 Claude 대화에서는 `/reload-plugins`를 입력한 뒤 작업을 이어간다. 로컬 폴더를 마켓플레이스로 등록했다면 먼저 그 폴더를 새 버전으로 업데이트한다. [Claude Code의 플러그인 의존성 안내](https://code.claude.com/docs/en/plugins/dependencies#bundle-plugins-for-a-team)
+새 대화가 시작될 때 Claude Code가 마켓플레이스에서 빠진 Luculent 플러그인을 지운다. `claude plugin list`에 `nisaba@nisaba` 0.6.0만 남으면 된다. 2026-12-16 Claude Code 2.1.348의 빈 사용자 설정에서 이 순서로 시험했다. 새 대화에 `/nisaba:cold-read` 같은 Nisaba 스킬과 `/luculent`가 모두 실렸고, 작성 지침은 세션 시작과 질문 입력 때 한 번씩 전달됐다. 하위 에이전트 시작은 이 시험에서 보지 않았다.
 
-Luculent만 쓰려면 터미널에서 다음 명령을 실행한다.
+두 번째 명령을 빼고 새 대화를 열면 Nisaba 스킬과 작성 지침이 모두 사라진다. 같은 시험에서 Claude Code는 Luculent를 지운 뒤 Nisaba 0.5.4를 대화에 싣지 않았다. 이때도 `claude plugin list`는 Nisaba를 활성화된 것으로 보였다. `claude plugin update nisaba@nisaba`를 실행하고 새 대화를 열면 모두 돌아온다.
 
-```sh
-claude plugin marketplace add XsQuare01/nisaba
-claude plugin install luculent@nisaba --scope user
-claude plugin list
-```
-
-사용자 범위에 설치하면 다른 프로젝트의 Claude 대화에서도 작성 지침을 받는다. 열려 있는 대화에는 `/reload-plugins`로 적용한다.
+로컬 폴더를 마켓플레이스로 등록했다면 먼저 그 폴더를 새 버전으로 업데이트한다.
 
 ### Codex
 
@@ -40,6 +44,8 @@ codex plugin list --marketplace nisaba
 ```
 
 목록에 `luculent@nisaba`가 `installed, enabled`로 표시되면 Codex 대화창에서 `/hooks`를 연다. Luculent의 `SessionStart`, `UserPromptSubmit`, `SubagentStart` 세 항목을 신뢰하도록 설정한 뒤 새 세션을 연다. Codex는 사용자가 신뢰한 훅을 실행한다.
+
+이전 버전에서 업데이트하려면 `codex plugin marketplace upgrade nisaba`를 실행한다. 2026-12-16 `codex-cli 0.174.0`에서는 이 명령만으로 설치된 Luculent가 0.4.0에서 0.6.0으로 바뀌었다. 그 뒤 `/hooks`에서 세 항목이 신뢰된 상태인지 보고, 신뢰가 풀려 있으면 다시 신뢰한다. 0.6.0에서 Codex의 훅 명령은 바뀌지 않았지만, 업데이트한 뒤에도 신뢰가 유지되는지는 확인하지 않았다.
 
 ## 작성 지침 끄기
 
@@ -55,11 +61,11 @@ Luculent 0.3.1부터 Nisaba의 스킬을 쓰면서 작성 지침만 끌 수 있�
 
 설정 후 새 대화를 열면 세션 시작, 질문 입력, 하위 에이전트 시작 시 작성 지침이 전달되지 않는다. 다시 켜려면 추가한 값을 지우고 새 대화를 연다. 이미 이전 대화에 들어간 지침은 그 대화의 기록에 남는다. 공개 피드백은 여전히 사용자가 요청할 때만 전송한다.
 
-Claude Code 2.1.341의 빈 사용자 설정에서 의존 플러그인 자체를 끄는 방법도 시험했다. Nisaba를 켠 상태에서 `claude plugin disable luculent@nisaba`를 실행하자 Claude Code가 요청을 거절했다. Luculent만 제거하는 명령은 경고와 함께 성공했지만, 다시 불러온 세션에서는 `/nisaba:cold-read`도 사라졌다. Nisaba를 계속 쓰려면 위의 `env` 설정을 사용한다.
+0.6.0부터 Claude Code에서 Luculent는 Nisaba 플러그인에 들어 있어 Luculent만 끌 수 없다. Nisaba를 계속 쓰면서 지침을 끄려면 위의 `env` 설정을 사용한다.
 
 ## 일반 대화에서 작동하는 방식
 
-세션이 시작되면 에이전트는 작성 지침 전체를 받는다. 사용자가 질문할 때마다 Luculent는 핵심 지침을 한 번 더 전달한다. 하위 에이전트도 시작할 때 지침을 받는다. 예외는 `nisaba:cold-reader`와 `luculent:guide-checker`다. `nisaba:cold-reader`는 작성자의 보고 기준을 모르는 상태에서 글을 읽고 막힌 곳을 기록한다. `luculent:guide-checker`는 `/luculent`의 판정 에이전트이고, 판정 기준 파일에 적힌 지침만 보고 판정한다. `nisaba:rubric-reviewer`는 정해진 평가 기준으로 전문가 보고서를 작성하므로 작성 지침을 받는다. [Claude Code가 훅에 전달하는 에이전트 이름](https://code.claude.com/docs/en/hooks#subagentstart)
+세션이 시작되면 에이전트는 작성 지침 전체를 받는다. 사용자가 질문할 때마다 Luculent는 핵심 지침을 한 번 더 전달한다. 하위 에이전트도 시작할 때 지침을 받는다. 예외는 `nisaba:cold-reader`와 `nisaba:guide-checker`다. `nisaba:cold-reader`는 작성자의 보고 기준을 모르는 상태에서 글을 읽고 막힌 곳을 기록한다. `nisaba:guide-checker`는 `/luculent`의 판정 에이전트이고, 판정 기준 파일에 적힌 지침만 보고 판정한다. `nisaba:rubric-reviewer`는 정해진 평가 기준으로 전문가 보고서를 작성하므로 작성 지침을 받는다. [Claude Code가 훅에 전달하는 에이전트 이름](https://code.claude.com/docs/en/hooks#subagentstart)
 
 핵심 지침에는 어떤 용어를 쓸 수 있는지, 문서에서 지적한 위치를 어떻게 표시하는지가 들어 있다. 진행 알림은 기본적으로 한국어로 쓴다. 저장소가 커밋 메시지나 코드 주석의 언어를 정했다면 에이전트는 해당 산출물을 저장소 규칙에 맞춰 쓴다.
 
@@ -69,7 +75,7 @@ Claude Code 2.1.341의 빈 사용자 설정에서 의존 플러그인 자체를 
 
 Luculent 0.4.0부터 Claude Code 대화창에 `/luculent`를 입력하면 Luculent가 직전 답변을 교정한다.
 
-1. 판정 에이전트(`luculent:guide-checker`)가 직전 답변의 최종 답변을 작성 지침과 대조해, 지침을 어긴 문장을 찾고 문장마다 고친 문장을 낸다. 최종 답변은 그 답변에서 Claude가 마지막으로 보인 글 한 덩어리다.
+1. 판정 에이전트(`nisaba:guide-checker`)가 직전 답변의 최종 답변을 작성 지침과 대조해, 지침을 어긴 문장을 찾고 문장마다 고친 문장을 낸다. 최종 답변은 그 답변에서 Claude가 마지막으로 보인 글 한 덩어리다.
 2. 스크립트가 최종 답변에서 그 문장들만 고친 문장으로 바꿔 고친 답변을 만든다. 그 밖의 글자는 바꾸지 않는다.
 3. Claude가 고친 답변을 대화창에 보이고, 고친 곳의 수와 로그 문서의 경로를 알린다.
 
@@ -92,7 +98,7 @@ Luculent 0.4.0부터 Claude Code 대화창에 `/luculent`를 입력하면 Lucule
 | `/luculent` | 지금 세션의 직전 답변. 앞서 `/luculent`가 보인 고친 답변과 보고는 건너뛴다 |
 | `/luculent <세션 기록 파일 경로>` | 그 파일의 마지막 답변. Claude Code는 세션 기록을 `~/.claude/projects/<프로젝트 폴더>/<세션 번호>.jsonl`에 저장한다 |
 
-`/luculent:luculent`도 같은 스킬을 부른다. 다른 플러그인이 `/luculent`라는 이름의 명령을 갖고 있으면 이 긴 이름을 쓴다.
+`/nisaba:luculent`도 같은 스킬을 부른다. 다른 플러그인이 `/luculent`라는 이름의 명령을 갖고 있으면 이 긴 이름을 쓴다. 0.5.x까지는 긴 이름이 `/luculent:luculent`였다.
 
 `/luculent`를 두 번 이어서 부르면 두 번째도 같은 답변을 다시 판정하고, 로그 문서를 따로 저장한다. 판정 에이전트는 매번 새로 판정하므로 결과가 다를 수 있다.
 
@@ -166,10 +172,7 @@ Luculent 0.x에서는 사용자가 `/luculent`를 입력할 때만 실행된다.
 
 해결 방법은 Node.js LTS 버전을 설치하고, 새 터미널에서 `node --version`이 버전 번호를 출력하는지 확인한 뒤 Claude Code를 다시 시작하는 것이다. `/luculent`도 처음에 `node --version`을 실행하고, Node.js가 없으면 이 방법을 알린 뒤 멈춘다.
 
-`LUCULENT_DISABLE_GUIDE`를 `"1"`로 두어도 Node.js가 없으면 훅 명령은 실패한다. 이 값은 Node.js가 훅 스크립트를 실행한 뒤에 확인하기 때문이다. 훅 오류까지 없애는 방법은 설치 방법에 따라 다르다.
-
-- Luculent만 설치했으면 `claude plugin disable luculent@nisaba`로 플러그인을 끈다.
-- Nisaba와 함께 설치했으면 Claude Code가 Luculent만 끄는 요청을 거절한다(「작성 지침 끄기」). 이때는 Node.js를 설치해야 훅 오류가 없어진다.
+`LUCULENT_DISABLE_GUIDE`를 `"1"`로 두어도 Node.js가 없으면 훅 명령은 실패한다. 이 값은 Node.js가 훅 스크립트를 실행한 뒤에 확인하기 때문이다. Claude Code에서는 Luculent가 Nisaba 플러그인에 들어 있어 Luculent만 끌 수도 없다. 훅 오류를 없애려면 Node.js를 설치하거나, Nisaba를 쓰지 않는 동안 `claude plugin disable nisaba@nisaba`로 Nisaba를 끈다.
 
 ## 피드백 보내기
 
