@@ -335,6 +335,17 @@ class CliTest(unittest.TestCase):
         self.assertEqual(out["hookFailures"], [{"message": FAILURE, "count": 1}])
         self.assertFalse(out["noLuculentRecords"])
 
+    def test_prepare_skips_the_answer_to_every_luculent_command_name(self):
+        # /luculent:luculent is the long name before 0.6.0, /nisaba:luculent after.
+        for name in ("/luculent", "/luculent:luculent", "/nisaba:luculent"):
+            with self.subTest(name=name):
+                s = Session().user("질문").answer("첫 답입니다.")
+                s.command(name).answer("고친 답변입니다.")
+                _, path = self.session_file(s)
+                answer = Path(self.run_ok("prepare", "--file", path)["answer"]).read_text(encoding="utf-8")
+                self.assertIn("첫 답입니다.", answer)
+                self.assertNotIn("고친 답변입니다", answer)
+
     def test_prepare_skips_the_answer_to_luculent_and_clips_long_inputs(self):
         s = Session().user("가" * 5000).answer("긴 입력에 대한 답입니다.")
         s.command("/luculent").answer("고친 답변입니다.")

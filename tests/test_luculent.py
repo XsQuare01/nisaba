@@ -170,9 +170,10 @@ class LuculentPluginTest(unittest.TestCase):
     def test_guide_is_silent_for_cold_reader_and_when_turned_off(self):
         hooks = load_json(PLUGIN / "hooks/hooks.json")["hooks"]
         guide = (PLUGIN / "writing-guide.ko.md").read_text(encoding="utf-8").strip()
-        silent = ("nisaba:cold-reader", "luculent:guide-checker")
+        silent = ("nisaba:cold-reader", "nisaba:guide-checker", "luculent:guide-checker")
         for event, groups in hooks.items():
-            for agent, disabled in (("nisaba:cold-reader", False), ("luculent:guide-checker", False),
+            for agent, disabled in (("nisaba:cold-reader", False), ("nisaba:guide-checker", False),
+                                    ("luculent:guide-checker", False),
                                     ("nisaba:rubric-reviewer", True),
                                     ("nisaba:rubric-reviewer", False), ("other:cold-reader", False)):
                 with self.subTest(event=event, agent=agent, disabled=disabled):
@@ -196,11 +197,14 @@ class LuculentPluginTest(unittest.TestCase):
         self.assertEqual(fm["disable-model-invocation"], "true")
         self.assertEqual(fm["argument-hint"], '"[세션 기록 파일 경로]"')
         for needle in ("node --version", '--session "${CLAUDE_SESSION_ID}"', "$ARGUMENTS",
-                       '"${CLAUDE_PLUGIN_ROOT}/skills/luculent/scripts/luculent.cjs" prepare',
-                       'subagent_type: "luculent:guide-checker"', "finish --workdir", "cleanup --workdir",
+                       '"${CLAUDE_SKILL_DIR}/scripts/luculent.cjs" prepare',
+                       'subagent_type: "nisaba:guide-checker"', "finish --workdir", "cleanup --workdir",
                        "Claude Code 세션에서만", '"corrected"', "글자 그대로", "로그 문서는 저장하지 않았다"):
             self.assertIn(needle, skill)
         self.assertNotIn("batches", skill)
+        # Nisaba carries this skill in Claude Code, so the plugin root is no longer the Luculent folder.
+        self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", skill)
+        self.assertNotIn("luculent:guide-checker", skill)
         agent = frontmatter((PLUGIN / "agents/guide-checker.md").read_text(encoding="utf-8"))
         self.assertEqual((agent["name"], agent["tools"], agent["omitClaudeMd"]), ("guide-checker", "Read", "true"))
 

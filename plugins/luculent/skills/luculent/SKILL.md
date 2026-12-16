@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 이 스킬은 직전 답변의 최종 답변(그 답변에서 마지막으로 보인 글 한 덩어리)을 판정 에이전트에게 지침과 대조하게 한다. 판정 에이전트가 지침을 어긴 문장과 고친 문장을 내면, 스크립트가 그 문장들을 바꿔 넣어 고친 답변을 만들고 로그 문서를 저장한다. 어긴 곳이 없으면 로그 문서를 저장하지 않는다. 로그 문서와 임시 파일에는 대화 원문이 들어간다. 로그 문서의 내용을 이슈, 다른 저장소, 외부 서비스로 보내지 않는다.
 
-아래에서 「스크립트」는 `${CLAUDE_PLUGIN_ROOT}/skills/luculent/scripts/luculent.cjs`다. 경로에 공백이 있을 수 있으므로 따옴표로 감싸 실행한다. 스크립트는 성공하면 표준 출력에 JSON 한 줄을 쓰고, 실패하면 표준 오류에 한국어 한 줄을 쓴다. 스크립트 명령에 `echo` 같은 다른 명령을 이어 붙이지 않는다. 실패하면 Bash 도구 결과에 종료 코드가 나온다.
+아래에서 「스크립트」는 `${CLAUDE_SKILL_DIR}/scripts/luculent.cjs`다. 경로에 공백이 있을 수 있으므로 따옴표로 감싸 실행한다. 스크립트는 성공하면 표준 출력에 JSON 한 줄을 쓰고, 실패하면 표준 오류에 한국어 한 줄을 쓴다. 스크립트 명령에 `echo` 같은 다른 명령을 이어 붙이지 않는다. 실패하면 Bash 도구 결과에 종료 코드가 나온다.
 
 이 명령에 붙은 인자: `$ARGUMENTS`
 
@@ -20,7 +20,7 @@ disable-model-invocation: true
 2. 인자가 비어 있으면 지금 세션의 직전 답변을 준비한다.
 
    ```
-   node "${CLAUDE_PLUGIN_ROOT}/skills/luculent/scripts/luculent.cjs" prepare --session "${CLAUDE_SESSION_ID}"
+   node "${CLAUDE_SKILL_DIR}/scripts/luculent.cjs" prepare --session "${CLAUDE_SESSION_ID}"
    ```
 
    인자가 있으면 `--session "${CLAUDE_SESSION_ID}"` 대신 `--file "<인자로 받은 경로>"`를 쓴다. 그 세션 기록의 마지막 답변을 교정한다.
@@ -28,7 +28,7 @@ disable-model-invocation: true
    - 종료 코드 4: 로그 문서를 저장할 수 없어 판정 전에 멈춘 것이다. 작업 폴더는 만들어지지 않았다. 표준 오류의 문구를 전하고, 4번에 적은 종료 코드 4의 해결 방법을 알린다.
    - 다른 실패: 표준 오류의 문구를 그대로 전하고 멈춘다.
    - 성공: 출력은 `{"workdir", "answer", "criteria", "result", "hookFailures", "noLuculentRecords"}` 모양이다. `workdir`가 `null`이면 교정할 답변이 없다고 알리고, 5번의 `hookFailures` · `noLuculentRecords` 안내만 한 뒤 끝낸다.
-3. Agent 도구를 `subagent_type: "luculent:guide-checker"`로 하나 실행한다. 프롬프트에는 두 줄만 쓴다.
+3. Agent 도구를 `subagent_type: "nisaba:guide-checker"`로 하나 실행한다. 프롬프트에는 두 줄만 쓴다.
 
    ```
    답변: <answer 경로>
