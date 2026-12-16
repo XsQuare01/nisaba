@@ -38,9 +38,11 @@ class LuculentPluginTest(unittest.TestCase):
         nisaba = load_json(ROOT / ".claude-plugin/plugin.json")
         self.assertEqual(nisaba["skills"], ["./plugins/luculent/skills/"])
         self.assertEqual(nisaba["hooks"], "./plugins/luculent/hooks/claude-code-hooks.json")
-        # Listing agents replaces Claude Code's default agents/ folder, so every file there must be listed.
-        own = {f"./agents/{f}" for f in os.listdir(ROOT / "agents") if f.endswith(".md")}
-        self.assertEqual(set(nisaba["agents"]), own | {"./plugins/luculent/agents/guide-checker.md"})
+        # Listing agents replaces Claude Code's default agents/ folder, so every agent file in
+        # agents/ and plugins/luculent/agents/ must be listed.
+        agents = {f"./{folder}/{f}" for folder in ("agents", "plugins/luculent/agents")
+                  for f in os.listdir(ROOT / folder) if f.endswith(".md")}
+        self.assertEqual(set(nisaba["agents"]), agents)
         for path in nisaba["skills"] + nisaba["agents"] + [nisaba["hooks"]]:
             self.assertTrue(path.startswith("./") and (ROOT / path).exists(), path)
 

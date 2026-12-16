@@ -29,9 +29,9 @@ claude plugin marketplace update nisaba
 claude plugin update nisaba@nisaba
 ```
 
-새 대화가 시작될 때 Claude Code가 마켓플레이스에서 빠진 Luculent 플러그인을 지운다. `claude plugin list`에 `nisaba@nisaba` 0.6.0만 남으면 된다. 2026-12-16 Claude Code 2.1.348의 빈 사용자 설정에서 이 순서로 시험했다. 새 대화에 `/nisaba:cold-read` 같은 Nisaba 스킬과 `/luculent`가 모두 실렸고, 작성 지침은 세션 시작과 질문 입력 때 한 번씩 전달됐다. 하위 에이전트 시작은 이 시험에서 보지 않았다.
+새 대화가 시작될 때 Claude Code가 마켓플레이스에서 빠진 Luculent 플러그인을 지운다. 새 대화를 열기 전에 `claude plugin list`를 실행하면 Luculent가 `✘ failed to load`, `Plugin luculent not found in marketplace nisaba`로 보이지만, 업데이트가 실패한 것은 아니다. 새 대화를 연 뒤 `claude plugin list`에 `nisaba@nisaba` 0.6.0만 남으면 된다. 2026-12-16 Claude Code 2.1.348의 빈 사용자 설정에서 이 순서로 시험했다. 새 대화에 `/nisaba:cold-read` 같은 Nisaba 스킬과 `/luculent`가 모두 실렸고, 작성 지침은 세션 시작과 질문 입력 때 한 번씩 전달됐다. 하위 에이전트 시작은 이 시험에서 보지 않았다.
 
-두 번째 명령을 빼고 새 대화를 열면 Nisaba 스킬과 작성 지침이 모두 사라진다. 같은 시험에서 Claude Code는 Luculent를 지운 뒤 Nisaba 0.5.4를 대화에 싣지 않았다. 이때도 `claude plugin list`는 Nisaba를 활성화된 것으로 보였다. `claude plugin update nisaba@nisaba`를 실행하고 새 대화를 열면 모두 돌아온다.
+두 번째 명령을 빼고 새 대화를 열면 Nisaba 스킬과 작성 지침이 모두 사라진다. 같은 날 두 번째 명령만 빼고 따로 시험했을 때, Claude Code는 Luculent를 지운 뒤 Nisaba 0.5.4를 대화에 싣지 않았다. 이때도 `claude plugin list`는 Nisaba를 활성화된 것으로 보였다. `claude plugin update nisaba@nisaba`를 실행하고 새 대화를 열면 모두 돌아온다.
 
 로컬 폴더를 마켓플레이스로 등록했다면 먼저 그 폴더를 새 버전으로 업데이트한다.
 
