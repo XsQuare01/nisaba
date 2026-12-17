@@ -503,7 +503,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(logs[1].name, logs[0].name[:-3] + "-2.md")
 
     def test_finish_log_names_only_the_time_and_keeps_the_whole_input_inside(self):
-        question = "PR #871(목록 항목 고정) 본문을 다듬어 줘. 독자는 이 PR 을 처음 보는 리뷰어다.\n둘째 줄도 있다."
+        question = "이슈 #42(로그 이름) 설명을 다듬어 줘. 독자는 이 이슈를 처음 보는 사람이다.\n둘째 줄도 있다."
         log = Path(self.corrected(Session().user(question).answer("답입니다."), [fix("답입니다.", "답변입니다.")])["log"])
         self.assertRegex(log.name, r"^\d{4}-\d{2}-\d{2}-\d{4}\.md$")
         text = log.read_text(encoding="utf-8")
