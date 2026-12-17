@@ -1,6 +1,6 @@
 {
   "name": "nisaba",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "skills": ["./plugins/luculent/skills/"],
   "agents": [
     "./agents/cold-reader.md",
