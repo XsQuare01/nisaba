@@ -31,7 +31,7 @@ class LuculentPluginTest(unittest.TestCase):
         self.assertIs(catalog["forceRemoveDeletedPlugins"], True)
         nisaba = load_json(ROOT / ".claude-plugin/plugin.json")
         self.assertNotIn("dependencies", nisaba)
-        self.assertEqual(nisaba["version"], "0.6.1")
+        self.assertEqual(nisaba["version"], "0.6.2")
         self.assertFalse((PLUGIN / ".claude-plugin").exists())
 
     def test_nisaba_manifest_loads_luculent(self):
