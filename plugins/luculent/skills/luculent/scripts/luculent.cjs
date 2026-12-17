@@ -65,8 +65,6 @@ function countFailures(failures) {
 }
 
 const isLuculent = (input) => input.kind === KIND.command && LUCULENT_COMMANDS.has(input.label);
-// The file name uses what the input was: a command or tag by its name, anything else by its text.
-const titleOf = (input) => (input.kind === KIND.command || input.label ? input.label : input.text);
 
 function prepare(opts) {
   let file;
@@ -91,7 +89,7 @@ function prepare(opts) {
   if (!answer) return { workdir: null, hookFailures, noLuculentRecords };
 
   const input = extract.inputs[answer.input];
-  const base = fileBase(input.at, titleOf(input));
+  const base = fileBase(input.at);
   // finish checks again: the setting or .gitignore can change while the judge runs.
   checkLogDir(resolveLogDir(configDir()), base);
 

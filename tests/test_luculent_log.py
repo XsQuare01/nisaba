@@ -406,7 +406,7 @@ class CliTest(unittest.TestCase):
                          "```py\nx = 1\n```\n</details>\n### 가짜 제목")
         log = Path(done["log"])
         self.assertEqual(log.parent, (repo / "evals/private/luculent/logs").resolve())
-        self.assertRegex(log.name, r"^\d{4}-\d{2}-\d{2}-\d{4}-둘째-질문\.md$")
+        self.assertRegex(log.name, r"^\d{4}-\d{2}-\d{2}-\d{4}\.md$")
         text = log.read_text(encoding="utf-8")
         self.assertNotIn(sid, str(log) + text)
         for line in ("- 고친 답변: 세션의 답변 2개 가운데 2번째",
@@ -499,8 +499,16 @@ class CliTest(unittest.TestCase):
         session = Session().user("같은 질문").answer("답입니다.")
         logs = [Path(self.corrected(session, [fix("답입니다.", "답변입니다.")])["log"]) for _ in range(2)]
         self.assertEqual(logs[0].parent, (self.config / "luculent" / "logs").resolve())
-        self.assertRegex(logs[0].name, r"-같은-질문\.md$")
+        self.assertRegex(logs[0].name, r"^\d{4}-\d{2}-\d{2}-\d{4}\.md$")
         self.assertEqual(logs[1].name, logs[0].name[:-3] + "-2.md")
+
+    def test_finish_log_names_only_the_time_and_keeps_the_whole_input_inside(self):
+        question = "PR #871(목록 항목 고정) 본문을 다듬어 줘. 독자는 이 PR 을 처음 보는 리뷰어다.\n둘째 줄도 있다."
+        log = Path(self.corrected(Session().user(question).answer("답입니다."), [fix("답입니다.", "답변입니다.")])["log"])
+        self.assertRegex(log.name, r"^\d{4}-\d{2}-\d{2}-\d{4}\.md$")
+        text = log.read_text(encoding="utf-8")
+        self.assertIn(f"## 입력 원문\n\n```\n{question}\n```\n", text)
+        self.assertLess(text.index("## 입력 원문"), text.index("## 답변 원문"))
 
     def test_finish_reports_a_missing_or_broken_result(self):
         _, path = self.session_file(Session().user("질문").answer("답입니다."))
@@ -546,18 +554,9 @@ class CliTest(unittest.TestCase):
                 self.assertEqual(run.returncode, 1)
                 self.assertTrue(folder.exists())
 
-    def test_file_names_are_safe(self):
+    def test_file_name_is_the_local_input_time(self):
         at = 1765425600000
-        for question, expected in (("a/b:c*d?\"e<f>g|h\n둘째 줄" + "가" * 50, None), (None, "답변"),
-                                   ("...", "답변"), ("<b></b>", "답변"), ("<b>/x</b>", "x")):
-            with self.subTest(question=question):
-                base = call("store.cjs", "fileBase", at, question)
-                head = base.split("-", 4)[4]
-                self.assertRegex(base, r"^\d{4}-\d{2}-\d{2}-\d{4}-")
-                self.assertLessEqual(len(head), 30)
-                self.assertFalse(set('\\/:*?"<>|\n') & set(head))
-                if expected:
-                    self.assertEqual(head, expected)
+        self.assertEqual(call("store.cjs", "fileBase", at), datetime.fromtimestamp(at / 1000).strftime("%Y-%m-%d-%H%M"))
 
 
 if __name__ == "__main__":
