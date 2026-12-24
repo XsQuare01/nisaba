@@ -32,19 +32,10 @@ function resolveLogDir(configDir) {
 
 const pad = (n) => String(n).padStart(2, '0');
 
-// <date>-<time>-<start of the input>: the input whose answer was corrected.
-function fileBase(at0, title) {
+// <date>-<time> of the input whose answer was corrected. The input itself is written in the log, not in its name.
+function fileBase(at0) {
   const at = new Date(at0 ?? Date.now());
-  const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}`;
-  const cleaned = String(title ?? '')
-    .replace(/<[^>]*>/g, ' ')
-    // Characters Windows does not allow in file names, and control characters.
-    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ')
-    .trim()
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
-  const head = Array.from(cleaned).slice(0, 30).join('').replace(/[.\-\s]+$/, '').replace(/^[.\-]+/, '');
-  return `${stamp}-${head || '답변'}`;
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}`;
 }
 
 // The nearest folder of `dir` that already exists, and the parts below it still to create.

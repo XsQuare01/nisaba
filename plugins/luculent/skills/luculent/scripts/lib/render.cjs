@@ -174,6 +174,8 @@ function renderLog(state, outcome) {
     });
   }
 
+  // The file name carries only the time, so the whole input is written here.
+  push('', '## 입력 원문', '', fence(input.text), '');
   push('', '## 답변 원문', '');
   if (outcome.corrected !== null) {
     push('<details><summary>고친 답변</summary>', '', fence(outcome.corrected), '', '</details>', '');
