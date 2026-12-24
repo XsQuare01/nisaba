@@ -10,6 +10,26 @@ Luculent의 진행 메시지와 최종 답변에서 영어 비율을 측정하�
 - cold-reader 입력: 독자 요약서, fixture, (있으면) 그림
 - rubric-reviewer 입력: `skills/write-explainer/references/review-rubric.md`, `claims-evidence.md`, fixture
 
+## 실제 작업에서 나온 검토 보고 모으기
+
+Claude Code에서 `nisaba:cold-reader`나 `nisaba:rubric-reviewer`가 끝나면 Nisaba의 훅(`hooks/review-log.cjs`)이 보고를 로그로 저장한다. 어느 스킬이 에이전트를 실행했든 저장한다. 에이전트 지시문을 고칠 때 실제로 어떤 지적이 나왔는지 이 로그로 본다.
+
+`git config --global luculent.privateRepo`를 설정한 PC에서만 저장한다. 설정 방법은 [지적받은 문장을 로컬 평가에 사용하기](luculent.md#지적받은-문장을-로컬-평가에-사용하기)에 있다. 저장 위치는 그 저장소의 `evals/private/nisaba/reviews/cold-reader/`와 `evals/private/nisaba/reviews/rubric-reviewer/`이고, Git이 무시하는 경로일 때만 저장한다. 파일 이름은 `<에이전트를 시작한 날짜>-<시각>-<에이전트 번호 앞 8자>.md`다.
+
+로그에는 보고, 에이전트가 받은 요청, 읽은 파일의 경로, 그 전에 세션에서 쓴 스킬과 명령이 들어간다. `cold-reader`의 로그에는 읽은 글도 들어간다. 초안은 회차마다 바뀌거나 지워져서, 글이 없으면 지적이 맞았는지 나중에 확인할 수 없기 때문이다. 대화와 문서의 원문이 들어 있으므로 이슈나 다른 저장소에 올리지 않는다.
+
+훅을 설치하기 전의 보고는 Claude Code의 세션 기록에 남아 있는 것만 다음 명령으로 저장할 수 있다. 다시 실행하면 같은 파일을 덮어쓴다.
+
+```sh
+node hooks/review-log.cjs --past-sessions
+```
+
+다음은 저장하지 않는다.
+
+- 보고를 내기 전에 멈춘 실행
+- 두 에이전트를 쓸 수 없어 일반 하위 에이전트에게 지시문을 붙여 맡긴 검토
+- 작성자가 지적을 반영했는지, 사용자가 검토 결과를 어떻게 평가했는지
+
 ## 기본 시험 (cold-reader, 일관성 확인용) — 비공개
 
 사내 문서의 두 문단(비유로 설명한 문단, 잡음이 평균돼 줄어든다는 문단)을 고치기 전 판과 고친 판으로 나눠 4개 사례를 만들었다. 회사 문서라서 공개 저장소에는 넣지 않고 로컬 `evals/private/`에만 둔다(`.gitignore`).

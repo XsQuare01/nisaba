@@ -42,6 +42,7 @@ Nisaba 플러그인은 다음 스킬, 에이전트, 스크립트와 참고 문�
 | 스크립트 | `check_style.py` | 긴 문장, 쉼표로 이은 절, 코드 표기가 빠진 식별자, 그림 없는 절, 분량 초과를 후보로 뽑는다 |
 | 스크립트 | `list_questions.py` | 글이 스스로 던진 질문을 뽑는다. 답했는지 질문 장부로 확인한다 |
 | 스크립트 | `review_state.py` | 검토 결과를 파일 해시와 묶어 기록한다. 기록 뒤 파일이 바뀌면 '낡음'으로 보인다 |
+| 훅 | `hooks/review-log.cjs` | `cold-reader`나 `rubric-reviewer`가 끝나면 보고를 이 PC에 로그로 저장한다. `luculent.privateRepo`를 설정한 PC에서만 저장한다. [저장 위치와 내용](evals/README.md#실제-작업에서-나온-검토-보고-모으기) |
 | 참고 문서 | `write-explainer/references/*.md` 7개 | 스펙 틀, 근거 상태, 구성, 비유·질문 장부, 한국어 문장, 루브릭, 숫자 목록 형식 |
 | 스크립트 | `build_docx.py` | 메뉴얼 HTML 목업으로 Word 파일을 만든다(표지, 목차, 노란·회색 상자, `1)` 번호). 작성 메모는 넘기지 않는다 |
 | 스크립트 | `patch_docx_chapters.py` | Word에서 바뀐 장만 바꾼다. 먼저 백업하고, 장 밖 글이 달라지면 멈춘다 |

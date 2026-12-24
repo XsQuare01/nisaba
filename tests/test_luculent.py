@@ -31,7 +31,7 @@ class LuculentPluginTest(unittest.TestCase):
         self.assertIs(catalog["forceRemoveDeletedPlugins"], True)
         nisaba = load_json(ROOT / ".claude-plugin/plugin.json")
         self.assertNotIn("dependencies", nisaba)
-        self.assertEqual(nisaba["version"], "0.6.4")
+        self.assertEqual(nisaba["version"], "0.6.5")
         self.assertFalse((PLUGIN / ".claude-plugin").exists())
 
     def test_nisaba_manifest_loads_luculent(self):
@@ -60,8 +60,11 @@ class LuculentPluginTest(unittest.TestCase):
             with self.subTest(file=name):
                 hooks = load_json(PLUGIN / "hooks" / name)
                 self.assertEqual(list(hooks), ["hooks"])
-                self.assertEqual(set(hooks["hooks"]), HOOK_EVENTS)
-                for groups in hooks["hooks"].values():
+                # tests/test_review_log.py covers the hook only Claude Code has.
+                review = {"SubagentStop"} if name == "claude-code-hooks.json" else set()
+                self.assertEqual(set(hooks["hooks"]), HOOK_EVENTS | review)
+                for event in HOOK_EVENTS:
+                    groups = hooks["hooks"][event]
                     self.assertEqual([h["command"] for g in groups for h in g["hooks"]], [command])
 
     @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")

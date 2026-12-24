@@ -1,4 +1,4 @@
-# Luculent v0.6.4
+# Luculent v0.6.5
 
 Claude Code와 Codex에서 사용자가 읽는 모든 답변에 [공통 작성 지침](writing-guide.ko.md)을 전달한다. Claude Code에서는 Nisaba 플러그인에 들어 있고, Codex에서는 이 폴더가 Luculent 플러그인이다. 사용자는 평소처럼 질문하면 된다. 에이전트는 첫 진행 알림부터 확인 질문, 오류 설명, 최종 답변과 문서까지 같은 기준으로 쓴다. 사용자가 다른 언어나 특정 형식을 요청하면 해당 요청을 따른다.
 

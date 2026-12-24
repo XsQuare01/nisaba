@@ -11,9 +11,10 @@ function git(args) {
   return spawnSync('git', args, { encoding: 'utf8', windowsHide: true });
 }
 
-function resolveLogDir(configDir) {
+// <luculent.privateRepo>/evals/private, or null when the user has not set it.
+function privateRoot() {
   const config = git(['config', '--global', '--get', 'luculent.privateRepo']);
-  if (config.status !== 0) return path.join(configDir, ...LOG_PARTS);
+  if (config.status !== 0) return null;
   const value = config.stdout.trim();
   const refuse = (why) => new Stop(`로그 문서를 저장하지 않았습니다. Git 설정 luculent.privateRepo가 ${why}`, 4);
   if (!path.isAbsolute(value)) throw refuse('절대 경로가 아닙니다.');
@@ -27,7 +28,11 @@ function resolveLogDir(configDir) {
   if (top.status !== 0 || path.relative(root, fs.realpathSync(top.stdout.trim())) !== '') {
     throw refuse('Git 저장소의 최상위 폴더를 가리키지 않습니다.');
   }
-  return path.join(root, 'evals', 'private', ...LOG_PARTS);
+  return path.join(root, 'evals', 'private');
+}
+
+function resolveLogDir(configDir) {
+  return path.join(privateRoot() ?? configDir, ...LOG_PARTS);
 }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -69,7 +74,8 @@ function checkLogDir(dir, base) {
   locate(dir, base);
 }
 
-function saveLog(dir, base, text) {
+// `replace` overwrites the file with this name instead of adding -2, -3.
+function saveLog(dir, base, text, { replace = false } = {}) {
   const { existing, missing, target, ignored, refuse } = locate(dir, base);
 
   let made = existing;
@@ -86,7 +92,7 @@ function saveLog(dir, base, text) {
     const file = path.join(target, name);
     if (!ignored(file)) throw refuse;
     try {
-      fs.writeFileSync(file, text, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      fs.writeFileSync(file, text, { encoding: 'utf8', mode: 0o600, flag: replace ? 'w' : 'wx' });
       return file;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
@@ -95,4 +101,4 @@ function saveLog(dir, base, text) {
   throw new Stop('로그 문서를 저장하지 않았습니다. 같은 이름의 파일이 너무 많습니다.', 4);
 }
 
-module.exports = { resolveLogDir, fileBase, checkLogDir, saveLog };
+module.exports = { privateRoot, resolveLogDir, fileBase, checkLogDir, saveLog };
