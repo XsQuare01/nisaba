@@ -31,7 +31,7 @@ class LuculentPluginTest(unittest.TestCase):
         self.assertIs(catalog["forceRemoveDeletedPlugins"], True)
         nisaba = load_json(ROOT / ".claude-plugin/plugin.json")
         self.assertNotIn("dependencies", nisaba)
-        self.assertEqual(nisaba["version"], "0.6.3")
+        self.assertEqual(nisaba["version"], "0.6.4")
         self.assertFalse((PLUGIN / ".claude-plugin").exists())
 
     def test_nisaba_manifest_loads_luculent(self):
@@ -196,7 +196,11 @@ class LuculentPluginTest(unittest.TestCase):
         skill = (PLUGIN / "skills/luculent/SKILL.md").read_text(encoding="utf-8")
         fm = frontmatter(skill)
         self.assertEqual(fm["name"], "luculent")
-        self.assertEqual(fm["disable-model-invocation"], "true")
+        # With disable-model-invocation, Claude Code refuses the Skill call on every later message that
+        # does not hold the name, so a request for every answer stopped working (2026-12-24 session).
+        # The description is what keeps Claude from running it without a request.
+        self.assertNotIn("disable-model-invocation", fm)
+        self.assertIn("요청이 없었으면 실행하지 않는다", fm["description"])
         self.assertEqual(fm["argument-hint"], '"[세션 기록 파일 경로]"')
         for needle in ("node --version", '--session "${CLAUDE_SESSION_ID}"', "$ARGUMENTS",
                        '"${CLAUDE_SKILL_DIR}/scripts/luculent.cjs" prepare',
@@ -215,7 +219,8 @@ class LuculentPluginTest(unittest.TestCase):
         # from its draft because the script could only judge an answer already in the session.
         skill = (PLUGIN / "skills/luculent/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("답변마다", frontmatter(skill)["description"])
-        for needle in ("답변마다 `/luculent`를 쓰라고", '--session "${CLAUDE_SESSION_ID}" --draft "<초안 경로>"',
+        for needle in ("그만하라고 할 때까지", "Skill 도구로 이 스킬을 다시 실행한다",
+                       "답변마다 `/luculent`를 쓰라고", '--session "${CLAUDE_SESSION_ID}" --draft "<초안 경로>"',
                        "세션 기록 파일을 만들지 않는다", "초안의 내용을 미리 보이지 않는다",
                        "초안을 글자 그대로 보인다", "새 판정을 시작하지 않는다"):
             self.assertIn(needle, skill)
@@ -233,16 +238,13 @@ class LuculentPluginTest(unittest.TestCase):
                        "보고를 쓴 뒤에 `cleanup`을 실행하고"):
             self.assertIn(needle, skill)
 
-    def test_luculent_docs_ask_for_every_answer_with_the_command_name_apart(self):
-        # The skill sets disable-model-invocation, so Claude Code lets Claude run it only when the user's
-        # message holds the name as a separate word (code.claude.com/docs/en/skills). In the 2026-12-23
-        # session the one Skill call came after such a message; `/nisaba:luculent를` is not one.
+    def test_luculent_docs_say_one_request_covers_every_later_answer(self):
         docs = (ROOT / "docs/skills/luculent.md").read_text(encoding="utf-8")
         readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
         for text in (docs, readme):
             self.assertIn("이제부터 답변마다 /nisaba:luculent 써 줘", text)
-            self.assertNotIn("`/nisaba:luculent`를 써 줘", text)
-        for needle in ("앞뒤에 공백을 두고", "`disable-model-invocation: true`", "다른 말 뒤에 쓴다"):
+            self.assertNotIn("앞뒤에 공백을 두고", text)
+        for needle in ("한 번만 요청하면", "그만하라고 할 때까지"):
             self.assertIn(needle, docs)
 
     def test_guide_checker_adds_only_titles_copied_from_the_document(self):
