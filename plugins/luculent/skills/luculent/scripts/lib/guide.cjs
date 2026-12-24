@@ -19,7 +19,12 @@ function loadVersions(pluginRoot) {
   for (const file of HOOK_FILES) {
     const hooks = JSON.parse(readFileSync(join(pluginRoot, 'hooks', file), 'utf8')).hooks;
     for (const groups of Object.values(hooks)) {
-      for (const group of groups) for (const hook of group.hooks) commands.add(hook.command.trim());
+      for (const group of groups) {
+        for (const hook of group.hooks) {
+          // Other hooks in the file do not send the guide, so their failures are not guide failures.
+          if (hook.command.includes("'context.cjs'")) commands.add(hook.command.trim());
+        }
+      }
     }
   }
   return {

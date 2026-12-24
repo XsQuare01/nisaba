@@ -68,6 +68,10 @@ python <이 스킬 폴더>/../write-explainer/scripts/review_state.py record --s
 
 이 스킬은 글을 고치지 않는다. 에이전트의 원래 판정도 고쳐 쓰지 않는다. 글을 고친 작성자가 반영 내역을 검토 기록(`reviews/<날짜>.md`) 끝의 「후속 처리」에 적는다.
 
+## 자동으로 남는 로그
+
+`git config --global luculent.privateRepo`를 설정한 PC에서는 에이전트가 끝날 때마다 훅이 보고를 로그로 저장한다. 이 스킬을 거치지 않고 에이전트를 실행해도 저장한다. 저장 위치와 내용은 [실제 작업에서 나온 검토 보고 모으기](../../evals/README.md#실제-작업에서-나온-검토-보고-모으기)에 있다.
+
 ## 에이전트 `rubric-reviewer`가 하는 일
 
 `agents/rubric-reviewer.md`가 에이전트에게 주는 지시다.

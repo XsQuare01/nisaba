@@ -29,6 +29,18 @@
           }
         ]
       }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "^nisaba:(cold-reader|rubric-reviewer)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require(require('node:path').join(process.env.CLAUDE_PLUGIN_ROOT, 'hooks', 'review-log.cjs'))\"",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }
