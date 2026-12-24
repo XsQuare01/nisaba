@@ -139,7 +139,8 @@ function renderLog(state, outcome) {
   push(`- 세션 시작: ${state.startedAt === null ? '알 수 없음' : day(state.startedAt)}`);
   push(`- 프로젝트 폴더: ${state.cwd ? `\`${state.cwd}\`` : '알 수 없음'}`);
   push(`- 입력: ${within(input.at, state.startedAt)} ${input.kind} ${preview(input)}`);
-  push(`- 고친 답변: 세션의 답변 ${state.answers}개 가운데 ${answer.n}번째`);
+  push(answer.draft ? '- 고친 답변: 이 입력에 대한 답변 초안(Claude가 답변을 보이기 전에 검사했다)'
+    : `- 고친 답변: 세션의 답변 ${state.answers}개 가운데 ${answer.n}번째`);
   push(`- 이 입력에 \`UserPromptSubmit\` 훅이 보낸 지침: ${record}`);
   push(`- 본 대화에 지침 전체가 마지막으로 들어온 때: ${!start ? '없음' : `${within(start.at, state.startedAt)}${start.kind === 'fail' ? ' 실패' : ''}`}`);
   push(`- 판정에 쓴 지침: ${source}`);

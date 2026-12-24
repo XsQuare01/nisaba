@@ -4,13 +4,15 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { loadVersions, installedGuide, guideItems } = require('./lib/guide.cjs');
-const { extractSession, subagentFailures, KIND, LUCULENT_COMMANDS } = require('./lib/session.cjs');
+const {
+  extractSession, draftInput, subagentFailures, KIND, LUCULENT_COMMANDS, ANSWER_FILE, DRAFT_FILE,
+} = require('./lib/session.cjs');
 const { parseFixes, applyFixes, renderLog } = require('./lib/render.cjs');
 const { resolveLogDir, fileBase, checkLogDir, saveLog } = require('./lib/store.cjs');
 const { Stop } = require('./lib/stop.cjs');
 
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..', '..');
-const USAGE = '사용법: luculent.cjs prepare (--session <세션 번호> | --file <세션 기록 경로>) | finish --workdir <폴더> | cleanup --workdir <폴더>';
+const USAGE = '사용법: luculent.cjs prepare (--session <세션 번호> [--draft <초안 경로>] | --file <세션 기록 경로>) | finish --workdir <폴더> | cleanup --workdir <폴더>';
 const INPUT_CHARS = 4000;
 
 function options(args) {
@@ -68,7 +70,23 @@ function countFailures(failures) {
 // when the judge ran in the background.
 const isLuculentReport = (input) => (input.kind === KIND.command && LUCULENT_COMMANDS.has(input.label)) || input.judge;
 
+function readDraft(value) {
+  let text;
+  try {
+    text = fs.readFileSync(path.resolve(value), 'utf8');
+  } catch {
+    throw new Stop('초안 파일을 찾지 못했습니다. 경로를 확인하세요.');
+  }
+  text = text.replace(/^\uFEFF/, '').trimEnd();
+  if (!text.trim()) throw new Stop('초안 파일이 비어 있습니다.');
+  return text;
+}
+
+// --draft: judge an answer Claude has not shown yet. Only the answer comes from the draft; the input,
+// its time and the guide records come from the session, which Claude is answering now.
 function prepare(opts) {
+  if (opts.draft !== undefined && opts.session === undefined) throw new Stop(USAGE);
+  const draft = opts.draft === undefined ? null : readDraft(opts.draft);
   let file;
   let current = false;
   if (opts.session !== undefined) {
@@ -82,14 +100,21 @@ function prepare(opts) {
   }
 
   const versions = loadVersions(PLUGIN_ROOT);
-  const extract = extractSession(file, { versions, cutAtLastInput: current });
+  const extract = extractSession(file, { versions, cutAtLastInput: current && draft === null });
   const subagentDir = file.replace(/\.jsonl$/i, '') + path.sep + 'subagents';
   const hookFailures = countFailures([...extract.hookFailures, ...subagentFailures(subagentDir, extract.cutoffAt, versions)]);
   const noLuculentRecords = !extract.hasLuculentRecords;
-  const answer = extract.answers.filter((a) => !isLuculentReport(extract.inputs[a.input])).at(-1);
+  let answer;
+  let input;
+  if (draft !== null) {
+    input = draftInput(extract.inputs);
+    answer = input && { final: draft, draft: true };
+  } else {
+    answer = extract.answers.filter((a) => !isLuculentReport(extract.inputs[a.input])).at(-1);
+    input = answer && extract.inputs[answer.input];
+  }
   if (!answer) return { workdir: null, hookFailures, noLuculentRecords };
 
-  const input = extract.inputs[answer.input];
   const base = fileBase(input.at);
   // finish checks again: the setting or .gitignore can change while the judge runs.
   checkLogDir(resolveLogDir(configDir()), base);
@@ -98,7 +123,7 @@ function prepare(opts) {
   const workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'luculent-'));
   try {
     const files = {
-      answer: path.join(workdir, 'answer.txt'),
+      answer: path.join(workdir, draft === null ? ANSWER_FILE : DRAFT_FILE),
       criteria: path.join(workdir, 'criteria.md'),
       result: path.join(workdir, 'result.json'),
     };
