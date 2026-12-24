@@ -14,6 +14,8 @@ const KIND = {
 const OUTPUT_TAGS = new Set(['local-command-stdout', 'local-command-caveat', 'bash-stdout', 'bash-stderr']);
 // /luculent:luculent is the long name before 0.6.0, when Luculent was its own Claude Code plugin.
 const LUCULENT_COMMANDS = new Set(['/luculent', '/nisaba:luculent', '/luculent:luculent']);
+// The judge /luculent runs; luculent:guide-checker is its name before 0.6.0.
+const JUDGES = new Set(['nisaba:guide-checker', 'luculent:guide-checker']);
 
 function readRows(file) {
   const rows = [];
@@ -45,6 +47,8 @@ function timeOf(row, fallback) {
 }
 
 const isUserLine = (row) => row.type === 'user' && row.message?.role === 'user';
+const INTERRUPTED = '[Request interrupted by user';
+const isInterrupt = (row) => !row.isMeta && stripReminders(blocksText(row.message.content)).trim().startsWith(INTERRUPTED);
 const isAssistantLine = (row) => row.type === 'assistant' && row.message?.role === 'assistant';
 
 // Returns the input a user line stands for, or null when the line is not an input.
@@ -53,10 +57,11 @@ function userInput(row) {
   const content = row.message.content;
   if (Array.isArray(content) && content.some((b) => b && b.type === 'tool_result')) return null;
   if (row.isMeta) {
-    return row.origin?.kind === 'peer' ? { kind: KIND.peer, label: '', text: blocksText(content).trim() } : null;
+    if (row.origin?.kind !== 'peer') return null;
+    return { kind: KIND.peer, label: '', text: blocksText(content).trim(), judge: JUDGES.has(row.origin.name) };
   }
   const text = stripReminders(blocksText(content)).trim();
-  if (!text || text.startsWith('[Request interrupted by user')) return null;
+  if (!text || text.startsWith(INTERRUPTED)) return null;
   const command = text.match(/<command-name>(\/[^<]*)<\/command-name>/);
   if (command) {
     const args = (text.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1] ?? '').trim();
@@ -72,29 +77,32 @@ function userInput(row) {
 function queuedInput(attachment) {
   const text = blocksText(attachment.prompt).trim();
   if (attachment.commandMode === 'task-notification') return { kind: KIND.task, label: 'task-notification', text };
-  if (attachment.origin?.kind === 'peer') return { kind: KIND.peer, label: '', text };
+  if (attachment.origin?.kind === 'peer') {
+    return { kind: KIND.peer, label: '', text, judge: JUDGES.has(attachment.origin.name) };
+  }
   return { kind: KIND.queued, label: '', text };
 }
 
-function lastLuculentIndex(rows) {
-  let found = -1;
-  rows.forEach((row, i) => {
-    if (row.isSidechain || !isUserLine(row) || row.isMeta) return;
-    const input = userInput(row);
-    if (input && input.kind === KIND.command && LUCULENT_COMMANDS.has(input.label)) found = i;
-  });
-  return found;
-}
+// The Agent call a background task notification is about.
+const noticeCall = (text) => text.match(/<tool-use-id>([^<]+)<\/tool-use-id>/)?.[1]?.trim() ?? null;
 
 // Inputs and answers of the main conversation, with the Luculent records each input got.
-function extractSession(file, { versions, cutAtLastLuculent = false }) {
+// cutAtLastInput: prepare --session runs while Claude answers the last input, so that input and
+// everything after it are left out. The previous answer is then the last one before that input,
+// whether a /luculent input or the user's earlier request to check every answer started the run.
+function extractSession(file, { versions, cutAtLastInput = false }) {
   const allRows = readRows(file);
-  const cut = cutAtLastLuculent ? lastLuculentIndex(allRows) : -1;
-  const rows = cut >= 0 ? allRows.slice(0, cut) : allRows;
-  const out = {
-    startedAt: null, cwd: null, inputs: [], answers: [], hookFailures: [], hasLuculentRecords: false,
-    cutoffAt: cut >= 0 ? timeOf(allRows[cut], null) : null,
-  };
+  const whole = scan(allRows, versions);
+  const cut = cutAtLastInput && whole.inputRows.length ? whole.inputRows.at(-1) : -1;
+  if (cut < 0) return { ...whole.out, cutoffAt: null };
+  return { ...scan(allRows.slice(0, cut), versions).out, cutoffAt: timeOf(allRows[cut], null) };
+}
+
+// One pass over the rows; inputRows[i] is the row where inputs[i] starts.
+function scan(rows, versions) {
+  const out = { startedAt: null, cwd: null, inputs: [], answers: [], hookFailures: [], hasLuculentRecords: false };
+  const inputRows = [];
+  const judgeCalls = new Set(); // ids of the Agent calls that ran the judge
   const finals = []; // last text block per input index
   let current = null;
   let open = false;
@@ -102,15 +110,23 @@ function extractSession(file, { versions, cutAtLastLuculent = false }) {
   let lastFull = null;
   let clock = null;
   let pendingQueued = new Set();
+  let working = false; // the last assistant line called a tool, so Claude is still answering `current`
 
-  const addInput = (input, at) => {
-    current = { ...input, at, record: null, recordMessage: null, lastStart, guide: lastFull ? lastFull.guide : null };
+  const addInput = (input, at, index) => {
+    // The judge's report and notice are answered with Luculent's own report, not an answer to correct.
+    const judge = input.judge === true || (input.kind === KIND.task && judgeCalls.has(noticeCall(input.text)));
+    // A judge result that comes while Claude is still answering does not end that answer: what Claude
+    // writes after it still answers the input before it.
+    if (judge && working && current) return;
+    current = { ...input, judge, at, record: null, recordMessage: null, lastStart, guide: lastFull ? lastFull.guide : null };
     out.inputs.push(current);
+    inputRows.push(index);
     finals.push(null);
     open = true;
+    working = false;
   };
 
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     if (row.isSidechain) continue;
     clock = timeOf(row, clock);
     if (out.startedAt === null && clock !== null) out.startedAt = clock;
@@ -120,7 +136,7 @@ function extractSession(file, { versions, cutAtLastLuculent = false }) {
     if (attachment && typeof attachment === 'object') {
       if (attachment.type === 'queued_command') {
         const input = queuedInput(attachment);
-        addInput(input, clock);
+        addInput(input, clock, index);
         pendingQueued.add(input.text);
         continue;
       }
@@ -146,10 +162,14 @@ function extractSession(file, { versions, cutAtLastLuculent = false }) {
 
     if (isUserLine(row)) {
       const input = userInput(row);
-      if (!input) continue;
+      if (!input) {
+        // The user stopped Claude: the answer has ended even when its last line called a tool.
+        if (isInterrupt(row)) working = false;
+        continue;
+      }
       // The same message can be recorded both as a queued attachment and as a user line.
       if (pendingQueued.has(input.text)) continue;
-      addInput(input, clock);
+      addInput(input, clock, index);
       continue;
     }
 
@@ -157,7 +177,10 @@ function extractSession(file, { versions, cutAtLastLuculent = false }) {
       open = false;
       pendingQueued = new Set();
       if (row.message.model === '<synthetic>' || !current) continue;
-      for (const block of Array.isArray(row.message.content) ? row.message.content : []) {
+      const blocks = Array.isArray(row.message.content) ? row.message.content : [];
+      working = blocks.some((block) => block && block.type === 'tool_use');
+      for (const block of blocks) {
+        if (block && block.type === 'tool_use' && JUDGES.has(block.input?.subagent_type)) judgeCalls.add(block.id);
         if (block && block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
           finals[finals.length - 1] = block.text;
         }
@@ -168,7 +191,7 @@ function extractSession(file, { versions, cutAtLastLuculent = false }) {
   out.inputs.forEach((input, i) => {
     if (finals[i] !== null) out.answers.push({ n: out.answers.length + 1, input: i, final: finals[i] });
   });
-  return out;
+  return { out, inputRows };
 }
 
 // Luculent failures recorded in subagent logs that started before `untilMs`.

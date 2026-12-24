@@ -77,8 +77,11 @@ class Session:
         return self.user(f"<command-message>{name.lstrip('/')}</command-message>\n"
                          f"<command-name>{name}</command-name>\n<command-args>{args}</command-args>")
 
-    def meta_peer(self, value):
-        return self.user(value, isMeta=True, origin={"kind": "peer"})
+    def meta_peer(self, value, name=None):
+        origin = {"kind": "peer"}
+        if name:
+            origin["name"] = name
+        return self.user(value, isMeta=True, origin=origin)
 
     def tool_result(self):
         return self.user([{"type": "tool_result", "tool_use_id": "toolu_1", "content": "ok"}])
@@ -203,7 +206,7 @@ def full_session():
 
 
 def extract(path, cut):
-    return call("session.cjs", "extractSession", str(path), {"versions": known(), "cutAtLastLuculent": cut})
+    return call("session.cjs", "extractSession", str(path), {"versions": known(), "cutAtLastInput": cut})
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js가 설치되어 있지 않습니다")
@@ -354,6 +357,85 @@ class CliTest(unittest.TestCase):
         answer = Path(out["answer"]).read_text(encoding="utf-8")
         self.assertIn("…(뒤 1000자 생략)\n=== 최종 답변 ===\n긴 입력에 대한 답입니다.", answer)
         self.assertNotIn("고친 답변입니다", answer)
+
+    def prepared_answer(self, session):
+        """prepare --session on the session; returns the answer file the judge reads."""
+        sid, _ = self.session_file(session)
+        return Path(self.run_ok("prepare", "--session", sid)["answer"]).read_text(encoding="utf-8")
+
+    def test_prepare_leaves_out_the_answer_being_written(self):
+        # The user asked in a prompt to check every answer, so Claude ran prepare while answering that
+        # prompt without a /luculent input; its progress message was judged (2026-12-23 log).
+        s = Session().user("질문 하나").answer("첫 답입니다.")
+        s.user("답변마다 /nisaba:luculent를 써 줘").answer("직전 답변을 검사하겠습니다.")
+        answer = self.prepared_answer(s)
+        self.assertIn("=== 최종 답변 ===\n첫 답입니다.", answer)
+        self.assertNotIn("직전 답변을 검사하겠습니다", answer)
+
+    def test_prepare_without_a_new_luculent_does_not_go_back_to_an_earlier_one(self):
+        s = Session().user("질문 하나").answer("첫 답입니다.")
+        s.command("/luculent").answer("고친 답변입니다.")
+        s.user("질문 둘").answer("둘째 답입니다.")
+        s.user("질문 셋")
+        self.assertIn("=== 최종 답변 ===\n둘째 답입니다.", self.prepared_answer(s))
+
+    @staticmethod
+    def background_agent(s, agent, during, after_report, after_notice):
+        """An agent run in the background: Claude answers meanwhile, then gets its report and notice."""
+        call = tool("Agent", subagent_type=agent, prompt="답변: a\n판정 기준: c")
+        s.assistant(call).tool_result().answer(during)
+        s.meta_peer("[Subagent hand-back] 보고", name=agent).answer(after_report)
+        s.queued(f"<task-notification>\n<task-id>t1</task-id>\n<tool-use-id>{call['id']}</tool-use-id>\n"
+                 "</task-notification>", mode="task-notification", origin="task-notification")
+        return s.answer(after_notice)
+
+    def test_prepare_skips_the_answers_to_a_judge_run_in_the_background(self):
+        # The judge's report and notice came after Claude's answer, so the answer to the notice was
+        # Luculent's own report and the next run judged it (2026-12-23 log).
+        for agent in ("nisaba:guide-checker", "luculent:guide-checker"):
+            with self.subTest(agent=agent):
+                s = Session().user("질문 하나").answer("첫 답입니다.").user("질문 둘")
+                self.background_agent(s, agent, "둘째 답입니다.", "판정 결과를 적용합니다.",
+                                      "직전 답변에서 지침을 어긴 1곳을 고친 답변입니다.")
+                answer = self.prepared_answer(s.user("질문 셋"))
+                self.assertIn("=== 입력 · 종류: 질문 ===\n질문 둘\n=== 최종 답변 ===\n둘째 답입니다.", answer)
+
+    def test_prepare_keeps_the_answer_written_after_a_judge_result_that_came_while_answering(self):
+        # The judge finished while Claude was still calling tools for the question, so its report and
+        # notice came in the middle of that answer. The answer Claude wrote after them was taken as its
+        # reply to the notice and skipped (2026-12-23 log, 2 of 15 runs).
+        s = Session().user("질문 하나").answer("첫 답입니다.").user("질문 둘")
+        call = tool("Agent", subagent_type="nisaba:guide-checker", prompt="답변: a\n판정 기준: c")
+        s.assistant(call).tool_result()
+        s.assistant(text("둘째 질문을 살펴보겠습니다.")).assistant(tool("Bash", command="ls")).tool_result()
+        s.attach("queued_command", prompt="[Subagent hand-back] 보고", commandMode="prompt",
+                 origin={"kind": "peer", "name": "nisaba:guide-checker"})
+        s.queued(f"<task-notification>\n<task-id>t1</task-id>\n<tool-use-id>{call['id']}</tool-use-id>\n"
+                 "</task-notification>", mode="task-notification", origin="task-notification")
+        s.assistant(text("판정 결과를 적용했습니다."), tool("Bash", command="finish")).tool_result()
+        s.answer("둘째 답입니다.")
+        answer = self.prepared_answer(s.user("질문 셋"))
+        self.assertIn("=== 입력 · 종류: 질문 ===\n질문 둘\n=== 최종 답변 ===\n둘째 답입니다.", answer)
+
+    def test_prepare_skips_the_report_on_a_judge_result_that_came_after_the_user_stopped_claude(self):
+        # The user stopped Claude while it was calling a tool, then the judge result came before the next
+        # question. Claude is no longer answering, so the report Claude writes on it is not that answer.
+        s = Session().user("질문 하나").answer("첫 답입니다.").user("질문 둘")
+        s.assistant(tool("Agent", subagent_type="nisaba:guide-checker", prompt="답변: a\n판정 기준: c"))
+        s.tool_result()
+        s.assistant(text("둘째 질문을 살펴보겠습니다.")).assistant(tool("Bash", command="ls")).tool_result()
+        s.user([{"type": "text", "text": "[Request interrupted by user for tool use]"}])
+        s.meta_peer("판정 결과", name="nisaba:guide-checker")
+        s.answer("Luculent의 보고입니다.")
+        answer = self.prepared_answer(s.user("질문 셋"))
+        self.assertIn("=== 입력 · 종류: 질문 ===\n질문 둘\n=== 최종 답변 ===\n둘째 질문을 살펴보겠습니다.", answer)
+        self.assertNotIn("Luculent의 보고입니다.", answer)
+
+    def test_prepare_keeps_the_answers_to_other_background_agents(self):
+        s = Session().user("질문 하나").answer("첫 답입니다.").user("질문 둘")
+        self.background_agent(s, "Explore", "찾는 중입니다.", "보고를 읽었습니다.", "조사 결과입니다.")
+        answer = self.prepared_answer(s.user("질문 셋"))
+        self.assertIn("=== 최종 답변 ===\n조사 결과입니다.", answer)
 
     def test_prepare_without_a_claude_code_session(self):
         for sid in ("00000000-0000-0000-0000-000000000000", "${CLAUDE_SESSION_ID}", "../x"):

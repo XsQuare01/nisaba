@@ -210,6 +210,38 @@ class LuculentPluginTest(unittest.TestCase):
         agent = frontmatter((PLUGIN / "agents/guide-checker.md").read_text(encoding="utf-8"))
         self.assertEqual((agent["name"], agent["tools"], agent["omitClaudeMd"]), ("guide-checker", "Read", "true"))
 
+    def test_luculent_skill_for_every_answer_answers_first_and_reports_alone(self):
+        # 2026-12-23 log: asked in a prompt to check every answer, Claude waited for the background judge
+        # before answering, answered in its reply to the judge's notice, and ran cleanup in the same
+        # command as finish, which removed the corrected answer before it was shown.
+        skill = (PLUGIN / "skills/luculent/SKILL.md").read_text(encoding="utf-8")
+        description = frontmatter(skill)["description"]
+        self.assertIn("답변마다", description)
+        # The judge's report and notice are inputs too; judging again there would pick the answer just
+        # judged, since the script skips the reports, and judge it again after every report.
+        for needle in ("답변마다 `/luculent`를 쓰라고", "결과를 기다리지 않고 그 입력에 답한다",
+                       "보고만 쓴다", "`finish`와 같은 명령에 `cleanup`을 잇지 않는다",
+                       "새 판정을 시작하지 않는다",
+                       # A result that comes while Claude is still answering stays in that answer, so
+                       # the answer has to be the last thing Claude writes there (2026-12-23 log).
+                       "아직 그 입력에 답하는 도중에 판정 결과를 받으면", "마지막 글은 그 입력에 대한 답으로",
+                       # A block of text ends only at a tool call, and step 5 runs cleanup before the
+                       # report: a report written mid-answer needs cleanup after it to stay apart.
+                       "보고를 쓴 뒤에 `cleanup`을 실행하고"):
+            self.assertIn(needle, skill)
+
+    def test_luculent_docs_ask_for_every_answer_with_the_command_name_apart(self):
+        # The skill sets disable-model-invocation, so Claude Code lets Claude run it only when the user's
+        # message holds the name as a separate word (code.claude.com/docs/en/skills). In the 2026-12-23
+        # session the one Skill call came after such a message; `/nisaba:luculent를` is not one.
+        docs = (ROOT / "docs/skills/luculent.md").read_text(encoding="utf-8")
+        readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
+        for text in (docs, readme):
+            self.assertIn("이제부터 답변마다 /nisaba:luculent 써 줘", text)
+            self.assertNotIn("`/nisaba:luculent`를 써 줘", text)
+        for needle in ("앞뒤에 공백을 두고", "`disable-model-invocation: true`", "다른 말 뒤에 쓴다"):
+            self.assertIn(needle, docs)
+
     def test_guide_checker_adds_only_titles_copied_from_the_document(self):
         # A list the answer wrote to introduce a page is not the page's titles (2026-12-14 log).
         agent = (PLUGIN / "agents/guide-checker.md").read_text(encoding="utf-8")

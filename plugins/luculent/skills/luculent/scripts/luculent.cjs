@@ -64,7 +64,9 @@ function countFailures(failures) {
   return [...counts].map(([message, count]) => ({ message, count }));
 }
 
-const isLuculent = (input) => input.kind === KIND.command && LUCULENT_COMMANDS.has(input.label);
+// Luculent's own report: the answer to an earlier /luculent, or to its judge's report and notice
+// when the judge ran in the background.
+const isLuculentReport = (input) => (input.kind === KIND.command && LUCULENT_COMMANDS.has(input.label)) || input.judge;
 // The file name uses what the input was: a command or tag by its name, anything else by its text.
 const titleOf = (input) => (input.kind === KIND.command || input.label ? input.label : input.text);
 
@@ -82,12 +84,11 @@ function prepare(opts) {
   }
 
   const versions = loadVersions(PLUGIN_ROOT);
-  const extract = extractSession(file, { versions, cutAtLastLuculent: current });
+  const extract = extractSession(file, { versions, cutAtLastInput: current });
   const subagentDir = file.replace(/\.jsonl$/i, '') + path.sep + 'subagents';
   const hookFailures = countFailures([...extract.hookFailures, ...subagentFailures(subagentDir, extract.cutoffAt, versions)]);
   const noLuculentRecords = !extract.hasLuculentRecords;
-  // The answer to an earlier /luculent is its own report, not an answer to correct.
-  const answer = extract.answers.filter((a) => !isLuculent(extract.inputs[a.input])).at(-1);
+  const answer = extract.answers.filter((a) => !isLuculentReport(extract.inputs[a.input])).at(-1);
   if (!answer) return { workdir: null, hookFailures, noLuculentRecords };
 
   const input = extract.inputs[answer.input];
