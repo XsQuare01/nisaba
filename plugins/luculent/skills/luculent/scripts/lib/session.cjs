@@ -16,6 +16,11 @@ const OUTPUT_TAGS = new Set(['local-command-stdout', 'local-command-caveat', 'ba
 const LUCULENT_COMMANDS = new Set(['/luculent', '/nisaba:luculent', '/luculent:luculent']);
 // The judge /luculent runs; luculent:guide-checker is its name before 0.6.0.
 const JUDGES = new Set(['nisaba:guide-checker', 'luculent:guide-checker']);
+// The file prepare gives the judge. A draft has its own name, so that the session record tells a judged
+// draft, whose result is followed by the answer itself, from a judged earlier answer.
+const ANSWER_FILE = 'answer.txt';
+const DRAFT_FILE = 'draft.txt';
+const JUDGES_DRAFT = /luculent-[^\\/\s]+[\\/]+draft\.txt/;
 
 function readRows(file) {
   const rows = [];
@@ -110,6 +115,7 @@ function scan(rows, versions) {
   let lastFull = null;
   let clock = null;
   let pendingQueued = new Set();
+  let draftJudged = false; // the judge has a draft of the answer to `current`, not shown yet
   let working = false; // the last assistant line called a tool, so Claude is still answering `current`
 
   const addInput = (input, at, index) => {
@@ -118,6 +124,10 @@ function scan(rows, versions) {
     // A judge result that comes while Claude is still answering does not end that answer: what Claude
     // writes after it still answers the input before it.
     if (judge && working && current) return;
+    // After the first result on a draft Claude shows the checked answer: it answers `current` too.
+    const showsDraft = judge && draftJudged && current;
+    draftJudged = false;
+    if (showsDraft) return;
     current = { ...input, judge, at, record: null, recordMessage: null, lastStart, guide: lastFull ? lastFull.guide : null };
     out.inputs.push(current);
     inputRows.push(index);
@@ -180,7 +190,10 @@ function scan(rows, versions) {
       const blocks = Array.isArray(row.message.content) ? row.message.content : [];
       working = blocks.some((block) => block && block.type === 'tool_use');
       for (const block of blocks) {
-        if (block && block.type === 'tool_use' && JUDGES.has(block.input?.subagent_type)) judgeCalls.add(block.id);
+        if (block && block.type === 'tool_use' && JUDGES.has(block.input?.subagent_type)) {
+          judgeCalls.add(block.id);
+          draftJudged = JUDGES_DRAFT.test(String(block.input.prompt ?? ''));
+        }
         if (block && block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
           finals[finals.length - 1] = block.text;
         }
@@ -192,6 +205,16 @@ function scan(rows, versions) {
     if (finals[i] !== null) out.answers.push({ n: out.answers.length + 1, input: i, final: finals[i] });
   });
   return { out, inputRows };
+}
+
+// The input a draft answers: the last one that is not a judge result. Messages sent while Claude was
+// working on an input are answered together with it, so their text is added to that input.
+function draftInput(inputs) {
+  const open = inputs.filter((input) => !input.judge);
+  let first = open.length - 1;
+  while (first > 0 && open[first].kind === KIND.queued) first -= 1;
+  if (first < 0) return null;
+  return { ...open[first], text: open.slice(first).map((input) => input.text).join('\n\n') };
 }
 
 // Luculent failures recorded in subagent logs that started before `untilMs`.
@@ -216,4 +239,4 @@ function subagentFailures(dir, untilMs, versions) {
   return failures;
 }
 
-module.exports = { extractSession, subagentFailures, KIND, LUCULENT_COMMANDS };
+module.exports = { extractSession, draftInput, subagentFailures, KIND, LUCULENT_COMMANDS, ANSWER_FILE, DRAFT_FILE };

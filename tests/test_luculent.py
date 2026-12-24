@@ -31,7 +31,7 @@ class LuculentPluginTest(unittest.TestCase):
         self.assertIs(catalog["forceRemoveDeletedPlugins"], True)
         nisaba = load_json(ROOT / ".claude-plugin/plugin.json")
         self.assertNotIn("dependencies", nisaba)
-        self.assertEqual(nisaba["version"], "0.6.2")
+        self.assertEqual(nisaba["version"], "0.6.3")
         self.assertFalse((PLUGIN / ".claude-plugin").exists())
 
     def test_nisaba_manifest_loads_luculent(self):
@@ -210,18 +210,21 @@ class LuculentPluginTest(unittest.TestCase):
         agent = frontmatter((PLUGIN / "agents/guide-checker.md").read_text(encoding="utf-8"))
         self.assertEqual((agent["name"], agent["tools"], agent["omitClaudeMd"]), ("guide-checker", "Read", "true"))
 
-    def test_luculent_skill_for_every_answer_answers_first_and_reports_alone(self):
-        # 2026-12-23 log: asked in a prompt to check every answer, Claude waited for the background judge
-        # before answering, answered in its reply to the judge's notice, and ran cleanup in the same
-        # command as finish, which removed the corrected answer before it was shown.
+    def test_luculent_skill_for_every_answer_checks_a_draft_before_showing_it(self):
+        # 2026-12-23 log: asked to answer through /luculent every time, Claude built a fake session file
+        # from its draft because the script could only judge an answer already in the session.
         skill = (PLUGIN / "skills/luculent/SKILL.md").read_text(encoding="utf-8")
-        description = frontmatter(skill)["description"]
-        self.assertIn("답변마다", description)
-        # The judge's report and notice are inputs too; judging again there would pick the answer just
-        # judged, since the script skips the reports, and judge it again after every report.
-        for needle in ("답변마다 `/luculent`를 쓰라고", "결과를 기다리지 않고 그 입력에 답한다",
-                       "보고만 쓴다", "`finish`와 같은 명령에 `cleanup`을 잇지 않는다",
-                       "새 판정을 시작하지 않는다",
+        self.assertIn("답변마다", frontmatter(skill)["description"])
+        for needle in ("답변마다 `/luculent`를 쓰라고", '--session "${CLAUDE_SESSION_ID}" --draft "<초안 경로>"',
+                       "세션 기록 파일을 만들지 않는다", "초안의 내용을 미리 보이지 않는다",
+                       "초안을 글자 그대로 보인다", "새 판정을 시작하지 않는다"):
+            self.assertIn(needle, skill)
+
+    def test_luculent_skill_keeps_the_report_on_an_earlier_answer_apart(self):
+        # Claude once ran cleanup in the same command as finish, which removed the corrected answer
+        # before it was shown (2026-12-23 log).
+        skill = (PLUGIN / "skills/luculent/SKILL.md").read_text(encoding="utf-8")
+        for needle in ("보고만 쓴다", "`finish`와 같은 명령에 `cleanup`을 잇지 않는다",
                        # A result that comes while Claude is still answering stays in that answer, so
                        # the answer has to be the last thing Claude writes there (2026-12-23 log).
                        "아직 그 입력에 답하는 도중에 판정 결과를 받으면", "마지막 글은 그 입력에 대한 답으로",

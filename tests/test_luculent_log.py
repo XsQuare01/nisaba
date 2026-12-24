@@ -437,6 +437,91 @@ class CliTest(unittest.TestCase):
         answer = self.prepared_answer(s.user("질문 셋"))
         self.assertIn("=== 최종 답변 ===\n조사 결과입니다.", answer)
 
+    def draft(self, value, name="초안.md"):
+        path = self.tmp / name
+        path.write_text(value, encoding="utf-8")
+        return path
+
+    def test_prepare_checks_a_draft_as_the_answer_to_the_input_being_answered(self):
+        # 2026-12-23 log: asked to answer through /luculent every time, Claude built a fake session file
+        # from its draft, so the log had made-up times and said the session had no guide records.
+        s = Session().context("SessionStart", GUIDE).user("질문 하나").answer("첫 답입니다.")
+        asked = s.clock
+        s.user("질문 둘").context("UserPromptSubmit", P1)
+        s.assistant(text("살펴보겠습니다."), tool("Write", file_path="초안.md")).tool_result()
+        sid, _ = self.session_file(s)
+        draft = self.draft("초안 답입니다.\n")
+        out = self.run_ok("prepare", "--session", sid, "--draft", draft)
+        self.assertFalse(out["noLuculentRecords"])
+        self.assertEqual(Path(out["answer"]).read_text(encoding="utf-8"),
+                         "=== 입력 · 종류: 질문 ===\n질문 둘\n=== 최종 답변 ===\n초안 답입니다.\n")
+        self.write_result(out, [fix("초안 답입니다.", "고친 답입니다.")])
+        done = self.run_ok("finish", "--workdir", out["workdir"])
+        self.assertEqual(Path(done["corrected"]).read_text(encoding="utf-8"), "고친 답입니다.")
+        log = Path(done["log"])
+        self.assertEqual(log.name, asked.astimezone().strftime("%Y-%m-%d-%H%M") + ".md")
+        logged = log.read_text(encoding="utf-8")
+        self.assertIn("- 고친 답변: 이 입력에 대한 답변 초안", logged)
+        self.assertIn("훅이 보낸 지침: 첫 문단", logged)
+        self.assertNotIn("Luculent 지침 전달 기록이 없다", logged)
+        self.assertEqual(draft.read_text(encoding="utf-8"), "초안 답입니다.\n")
+
+    def test_prepare_draft_keeps_the_question_when_a_message_came_while_claude_worked(self):
+        s = Session().user("앞 질문").answer("앞 답입니다.").user("본 질문")
+        s.assistant(tool("Bash", command="ls")).tool_result().queued("덧붙인 말").tool_result()
+        sid, _ = self.session_file(s)
+        out = self.run_ok("prepare", "--session", sid, "--draft", self.draft("초안입니다."))
+        answer = Path(out["answer"]).read_text(encoding="utf-8")
+        self.assertIn("종류: 질문 ===\n본 질문\n\n덧붙인 말\n=== 최종 답변 ===\n초안입니다.", answer)
+        self.assertNotIn("앞 질문", answer)
+
+    def test_prepare_draft_answers_the_question_not_a_late_judge_result(self):
+        s = Session().user("질문 하나").answer("답입니다.").meta_peer("판정 결과", name="nisaba:guide-checker")
+        sid, _ = self.session_file(s)
+        out = self.run_ok("prepare", "--session", sid, "--draft", self.draft("초안입니다."))
+        self.assertIn("종류: 질문 ===\n질문 하나\n", Path(out["answer"]).read_text(encoding="utf-8"))
+
+    def test_prepare_refuses_a_draft_it_cannot_check(self):
+        sid, path = self.session_file(Session().user("질문"))
+        before = self.temp_folders()
+        for args, message in (
+                (("--session", sid, "--draft", self.tmp / "없음.md"), "초안 파일을 찾지 못했습니다"),
+                (("--session", sid, "--draft", self.draft(" \n", "빈.md")), "초안 파일이 비어 있습니다"),
+                (("--file", path, "--draft", self.draft("초안입니다.")), "사용법")):
+            with self.subTest(message=message):
+                run = self.run_raw("prepare", *args)
+                self.assertEqual(run.returncode, 1)
+                self.assertIn(message, run.stderr)
+        self.assertEqual(self.temp_folders(), before)
+
+    def judged_draft(self, s, folder="luculent-ab12CD"):
+        """Claude hands a draft to the background judge and ends the turn with a notice."""
+        s.assistant(tool("Agent", subagent_type="nisaba:guide-checker",
+                         prompt=f"답변: C:\\Temp\\{folder}\\draft.txt\n판정 기준: C:\\Temp\\{folder}\\criteria.md"))
+        return s.tool_result().answer("답변을 검사하고 있습니다.")
+
+    def test_prepare_picks_the_answer_shown_after_a_draft_was_judged(self):
+        s = self.judged_draft(Session().user("질문 하나"))
+        s.meta_peer("판정 결과", name="nisaba:guide-checker").assistant(tool("Bash", command="finish")).tool_result()
+        s.answer("검사를 마친 답입니다.")
+        # The same result comes a second time as another input; what Claude writes there is no answer.
+        s.meta_peer("판정 결과", name="nisaba:guide-checker").answer("이미 보여 드렸습니다.")
+        answer = self.prepared_answer(s.command("/nisaba:luculent"))
+        self.assertIn("종류: 질문 ===\n질문 하나\n=== 최종 답변 ===\n검사를 마친 답입니다.", answer)
+
+    def test_prepare_does_not_put_a_late_draft_into_the_next_answer(self):
+        s = self.judged_draft(Session().user("질문 하나")).user("질문 둘").answer("둘째 답입니다.")
+        s.meta_peer("판정 결과", name="nisaba:guide-checker").answer("첫 질문의 고친 답입니다.")
+        answer = self.prepared_answer(s.command("/nisaba:luculent"))
+        self.assertIn("종류: 질문 ===\n질문 둘\n=== 최종 답변 ===\n둘째 답입니다.", answer)
+
+    def test_prepare_names_the_judged_file_by_what_it_holds(self):
+        # The session reader tells a judged draft from a judged earlier answer by this file name.
+        sid, _ = self.session_file(Session().user("질문").answer("답입니다.").command("/luculent"))
+        self.assertEqual(Path(self.run_ok("prepare", "--session", sid)["answer"]).name, "answer.txt")
+        out = self.run_ok("prepare", "--session", sid, "--draft", self.draft("초안입니다."))
+        self.assertEqual(Path(out["answer"]).name, "draft.txt")
+
     def test_prepare_without_a_claude_code_session(self):
         for sid in ("00000000-0000-0000-0000-000000000000", "${CLAUDE_SESSION_ID}", "../x"):
             with self.subTest(sid=sid):
